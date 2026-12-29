@@ -10,7 +10,8 @@ const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const monday=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());return addD(x,-((x.getDay()+6)%7))};
 const DOW=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
-const TODAY=iso(new Date()),W0=monday(new Date()),WK0=iso(W0);
+// An installed app can stay open for days, so these are set again whenever it comes back (setDay, wake).
+let TODAY,W0,WK0;const setDay=()=>{const d=iso(new Date());if(d===TODAY)return false;TODAY=d;W0=monday(new Date());WK0=iso(W0);return true};setDay();
 const sh=d=>d.getDate()+'/'+(d.getMonth()+1);
 const fmtD=s=>{if(!s)return'';const d=parse(s);return DOW[(d.getDay()+6)%7]+' '+sh(d)};
 const hm=t=>{const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())};
@@ -18,7 +19,9 @@ const fmtTs=t=>t?hm(t)+', '+sh(new Date(t)):'';
 const clamp=v=>Math.max(0,Math.min(100,Math.round(Number(v)||0)));
 const gid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const KIND={bt:'Assignment',tl:'Discussion',tlieu:'Material'};
-const TABS=[['overview','Dashboard','home'],['classroom','Classroom','book'],['projects','Projects','kanban'],['meetings','Meetings','cal'],['attendance','Attendance','check'],['discussion','Discussion','msg'],['library','Library','lib'],['papers','Publications','file'],['progress','Progress','trend']];
+// [route, label, icon, bottom bar on phones]. The rest sit under More on narrow screens.
+const TABS=[['overview','Home','home',1],['projects','Projects','kanban',1],['progress','Progress','trend',1],['library','Library','lib',1],['classroom','Classroom','book'],['meetings','Meetings','cal'],['attendance','Attendance','check'],['discussion','Discussion','msg'],['papers','Publications','file']];
+const ROUTES=new Set([...TABS.map(t=>t[0]),'more','notifications']);
 const IC={home:'<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>',
 book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
 cal:'<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
@@ -37,6 +40,14 @@ lib:'<path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v
 file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
 search:'<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
 shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>',
+menu:'<line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/>',
+right:'<polyline points="9 6 15 12 9 18"/>',left:'<polyline points="15 6 9 12 15 18"/>',
+user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+phone:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 8v6M9 11h6"/>',
+share:'<path d="M12 15V3"/><polyline points="8 7 12 3 16 7"/><path d="M8 11H5v10h14V11h-3"/>',
+out:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
 kanban:'<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v7"/><path d="M12 7v4"/><path d="M16 7v9"/>'};
 const ic=(n,z=20)=>`<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||''}</svg>`;
 const MBASE=()=>({role:'Member',topic:'',sid:'',joined:Date.now(),att:{},rsvp:{}});
@@ -52,7 +63,7 @@ const admins=()=>Object.values(S.prof||{}).filter(p=>p.role==='admin').map(p=>p.
 const CFG=window.FRD_CONFIG||{};let SB=null;
 const kindOf=a=>KIND[a.kind]?a.kind:'bt';
 const dueTs=a=>a.due?new Date(a.due).getTime():Infinity;
-const dueShort=a=>a.due?a.due.slice(8,10)+'/'+a.due.slice(5,7):'-';
+const dueShort=a=>a.due?sh(parse(a.due.slice(0,10))):'';
 const fmtDue=a=>a.due?fmtD(a.due.slice(0,10))+' at '+a.due.slice(11,16):'No deadline';
 const wkCount=(u,ws)=>{const at=S.m[u]?.att||{};let n=0;for(let i=0;i<7;i++)if(at[iso(addD(ws,i))]?.in>0)n++;return n};
 const isDay=k=>/^\d{4}-\d{2}-\d{2}$/.test(k);
@@ -85,7 +96,7 @@ function W(path,patch){const p=wRoute(path,patch||{}).then(()=>reload());p.catch
 async function wRoute(path,patch){const[col,u]=path.split('/');
   if(col==='cfg'){const row={updated_at:tsNow()};if('minDays'in patch)row.min_days=patch.minDays;if('days'in patch)row.open_days=patch.days;if('direction'in patch)row.direction=patch.direction;if('goals'in patch)row.goals=patch.goals;if('campusOnly'in patch)row.campus_only=!!patch.campusOnly;if('nets'in patch)row.campus_nets=patch.nets;if('wifi'in patch)row.campus_wifi=patch.wifi;
     if(patch.notice){const t=patch.notice.text||'';row.notice=t;row.notice_at=t?tsNow():null;row.notice_by=t?S.me:null}return upd('settings',row,{id:1})}
-  if(col==='m'){const pr={};if('role'in patch)pr.lab_role=patch.role;if('topic'in patch)pr.topic=patch.topic;if('sid'in patch)pr.student_id=String(patch.sid).trim().toUpperCase();if('cls'in patch)pr.class_name=String(patch.cls).trim().toUpperCase();if('full_name'in patch)pr.full_name=patch.full_name;
+  if(col==='m'){const pr={};if('topic'in patch)pr.topic=patch.topic;if('sid'in patch)pr.student_id=String(patch.sid).trim().toUpperCase();if('cls'in patch)pr.class_name=String(patch.cls).trim().toUpperCase();if('full_name'in patch)pr.full_name=patch.full_name;
     if(Object.keys(pr).length)await upd('profiles',pr,{id:u});
     if('phone'in patch)await ups('contacts',{user_id:u,phone:normPhone(patch.phone)},'user_id');
     for(const d in patch.att||{}){const a=patch.att[d],row={user_id:u,day:d};if('reg'in a)row.booked=!!a.reg;if('in'in a)row.checked_in_at=a.in>0?tsNow():null;if('mk'in a)row.confirmed_by=a.mk?S.me:null;await ups('attendance',row,'user_id,day')}
@@ -130,14 +141,17 @@ function expLibrary(){const rows=[['Title','Authors','Year','Journal or conferen
   saveCsv('frd-library-'+TODAY+'.csv',rows)}
 
 /* ---------- modal ---------- */
-function closeM(){$('#mdl').innerHTML=''}
+let mBack=null;
+function closeM(){const had=!!$('#mdl').innerHTML;$('#mdl').innerHTML='';if(had){document.documentElement.style.overflow='';const b=mBack;mBack=null;if(b){const el=b.isConnected?b:b.id?document.getElementById(b.id):b.dataset?.act?document.querySelector(`[data-act="${b.dataset.act}"]${b.dataset.id?`[data-id="${CSS.escape(b.dataset.id)}"]`:''}`):null;el?.focus?.({preventScroll:true})}}}
 function modal(title,body,onOk,okLabel='Save',extra=''){
-  $('#mdl').innerHTML=`<div class="ov" data-x="close"><form class="dlg" id="dlgf" novalidate><h3>${esc(title)}</h3>${body}<div class="acts">${extra}<button type="button" class="btn" data-x="close">Close</button>${onOk?`<button class="btn pri" type="submit">${esc(okLabel)}</button>`:''}</div></form></div>`;
+  if(!$('#mdl').innerHTML)mBack=document.activeElement!==document.body?document.activeElement:null;document.documentElement.style.overflow='hidden';
+  $('#mdl').innerHTML=`<div class="ov" data-x="close"><form class="dlg" id="dlgf" novalidate role="dialog" aria-modal="true" aria-labelledby="dlg-t" tabindex="-1"><h2 id="dlg-t">${esc(title)}</h2>${body}<div class="acts">${extra}<button type="button" class="btn" data-x="close">Close</button>${onOk?`<button class="btn pri" type="submit">${esc(okLabel)}</button>`:''}</div></form></div>`;
   const f=$('#dlgf');
   f.onsubmit=async e=>{e.preventDefault();const req=[...f.querySelectorAll('[required]')].find(x=>!x.value.trim());if(req){req.focus();toast('Please fill in the required fields.');return}
     const fd={};new FormData(f).forEach((v,k)=>fd[k]=typeof v==='string'?v.trim():v);const b=f.querySelector('[type=submit]');if(b)b.disabled=true;
     try{await onOk(fd,f);if($('#dlgf')===f)closeM()}catch(err){if(b)b.disabled=false}};
-  f.querySelector('input,textarea,select')?.focus()}
+  (matchMedia('(pointer:coarse)').matches?f:f.querySelector('input:not([type=checkbox]),textarea,select')||f).focus({preventScroll:true})}
+document.addEventListener('keydown',e=>{if(e.key!=='Tab')return;const f=$('#dlgf');if(!f)return;const a=[...f.querySelectorAll('button,a[href],input,select,textarea')].filter(x=>!x.disabled&&x.offsetParent);if(!a.length)return;const c=document.activeElement;if(!f.contains(c)||c===f&&e.shiftKey){e.preventDefault();a[e.shiftKey?a.length-1:0].focus()}else if(e.shiftKey&&c===a[0]){e.preventDefault();a[a.length-1].focus()}else if(!e.shiftKey&&c===a[a.length-1]){e.preventDefault();a[0].focus()}});
 const ask=(title,text,fn,ok='Delete')=>modal(title,`<p>${esc(text)}</p>`,fn,ok);
 
 /* ---------- render ---------- */
@@ -153,22 +167,23 @@ function render(){
   if(af){const el=document.getElementById(af);if(el){el.focus();try{if(ss!=null)el.setSelectionRange(ss,ss)}catch{}}}
   if(S.tab==='projects')try{pjAfter()}catch{}
 }
-document.addEventListener('click',e=>{const b=e.target.closest('#menu-btn');if(!b)return;const sd=document.querySelector('.side'),o=!sd.classList.contains('open');sd.classList.toggle('open',o);b.setAttribute('aria-expanded',String(o))});
+document.addEventListener('click',e=>{if(e.target.closest('[data-skip]')){$('#main').focus();scrollTo(0,0)}});
 function renderHead(){
-  {const cur=TABS.find(t=>t[0]===S.tab);const ml=document.getElementById('menu-cur');if(ml)ml.textContent=cur?cur[1]:''}
-  $('#tabs').innerHTML=TABS.map(([k,l,i])=>`<a href="#${k}"${S.tab===k?' aria-current="page"':''}>${ic(i)}<span>${l}</span></a>`).join('');
-  const pr=S.prof?.[S.me]||{};const role=S.admin?'Admin':(pr.lab_role||'Member');const nmMe=pr.full_name||pr.email||'';
-  const ini=(nmMe.trim().split(/\s+/).map(w=>w[0]).filter(Boolean).slice(-2).join('')||'?').toUpperCase();
-  $('#who').innerHTML=`<div class="u"><span class="avi" aria-hidden="true">${esc(ini)}</span><div><b>${esc(nmMe||'FRD Lab')}</b><small>${esc(role)}</small></div></div><div class="ub"><button class="btn sm" data-act="profile">Profile</button>${S.admin?'<button class="btn sm" data-act="settings">Settings</button>':''}<button class="btn sm" data-act="signout">Sign out</button></div>`}
-const PH={projects:['Projects','Project boards for the lab: tasks, sub-tasks, who does what, and a timeline.'],classroom:['Classroom','Assignments, discussions and readings for the lab.'],meetings:['Meetings','The lab meeting calendar and who is coming.'],attendance:['Attendance','Book your lab days and check in when you arrive.'],discussion:['Discussion','Share ideas, ask about methods, recommend papers worth reading.'],progress:['Progress','Weekly reports, feedback and research direction.'],library:['Library','The lab\'s shared reading list. Add papers by DOI and keep notes together.'],papers:['Publications','Every lab paper from first idea to publication, in one pipeline.']};
+  const prim=TABS.some(t=>t[0]===S.tab&&t[3]),sec=TABS.some(t=>t[0]===S.tab&&!t[3]);
+  document.body.toggleAttribute('data-band',S.tab==='overview'||S.tab==='more');
+  $('#tabs').innerHTML=TABS.map(([k,l,i,p])=>`<a href="#${k}"${p?'':' data-x2'}${S.tab===k?' aria-current="page"':''}>${ic(i,22)}<span>${l}</span></a>`).join('')+`<a href="#more" data-more${!prim?` aria-current="${sec?'true':'page'}"`:''}>${ic('menu',22)}<span>More</span></a>`;
+  const nmMe=S.prof?.[S.me]?.full_name||S.prof?.[S.me]?.email||'',n=unread();
+  $('#who').innerHTML=`${S.notif?`<a class="ibtn" href="#notifications" aria-label="Notifications${n?', '+n+' unread':''}">${ic('bell',24)}${n?`<i aria-hidden="true">${n>9?'9+':n}</i>`:''}</a>`:''}<a class="avi" href="#more" aria-label="${esc(nmMe||'Account')}: account and more"><span aria-hidden="true">${esc(initials(S.me))}</span></a>`;
+  document.title=(S.tab==='overview'?'':(PH[S.tab]?.[0]||(S.tab==='more'?'More':''))+' | ')+'FRD Lab'}
+const PH={projects:['Projects','Project boards for the lab: tasks, sub-tasks, who does what, and a timeline.'],classroom:['Classroom','Assignments, discussions and readings for the lab.'],meetings:['Meetings','The lab meeting calendar and who is coming.'],attendance:['Attendance','Book your lab days and check in when you arrive.'],discussion:['Discussion','Share ideas, ask about methods, recommend papers worth reading.'],progress:['Progress','Weekly reports, feedback and research direction.'],library:['Library','The lab\'s shared reading list. Add papers by DOI and keep notes together.'],papers:['Publications','Every lab paper from first idea to publication, ordered by the next deadline.'],notifications:['Notifications','What changed in the lab for you.']};
 function view(){
-  const v={overview:vTong,projects:vProj,classroom:vLop,meetings:vLich,attendance:vDD,discussion:vTL,library:vLib,papers:vPubs,progress:()=>T()?vTDt():vTDm()}[S.tab];
+  const v={overview:vTong,projects:vProj,classroom:vLop,meetings:vLich,attendance:vDD,discussion:vTL,library:vLib,papers:vPubs,more:vMore,notifications:vNotif,progress:()=>T()?vTDt():vTDm()}[S.tab];
   const ph=PH[S.tab];
-  return (ph?`<header class="ph"><h1>${ph[0]}</h1><p>${ph[1]}</p></header>`:'')+(v||vTong)()}
+  const back=TABS.some(t=>t[0]===S.tab&&t[3])||!ph?'':`<a class="crumb" href="#more">${ic('left',18)}More</a>`;
+  return back+(ph?`<header class="ph"><h1>${ph[0]}</h1><p>${ph[1]}</p></header>`:'')+(v||vTong)()}
 function joinBanner(){
   if(!S.me||T()||!joined())return'';const m=S.m[S.me];if(m.topic||m.sid)return'';
   return `<div class="banner"><span>Welcome to FRD Lab. Add your student ID and research topic so the lab head can follow your work.</span><button class="btn pri" data-act="profile">Complete my profile</button></div>`}
-const kpi=(v,l)=>`<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span></div>`;
 
 /* ---------- Dashboard ---------- */
 function streak(u){const at=S.m[u]?.att||{},od=openDays();let d=new Date(),n=0;for(let i=0;i<400;i++){const ds=iso(d);if(od.includes((d.getDay()+6)%7)){if(at[ds]?.in>0)n++;else if(ds!==TODAY)break}d=addD(d,-1)}return n}
@@ -184,47 +199,139 @@ function feed(us){const ev=[];for(const u of us){const m=S.m[u]||{},r=S.r[u]||{}
   for(const [k,x] of repsOf(u))ev.push({u,at:x.at,i:'trend',c:'p',t:'Weekly report',s:'Progress '+clamp(x.pct)+'%'});
   for(const id in p.cm||{}){const c=p.cm[id];if(c&&!c.del)ev.push({u,at:c.at,i:'msg',c:'y',t:'Joined a discussion',s:String(c.text||'').slice(0,60)})}}
   return ev.filter(e=>e.at).sort((a,b)=>b.at-a.at)}
-function vPipe(){const ps=pubItems();const n=STAGES.map(st=>ps.filter(x=>(x.stage||'Idea')===st).length);
-  return `<section class="card"><div class="bar-head"><h2>Publication pipeline</h2><a class="link" href="#papers">Open ${ic('arrow',16)}</a></div>${ps.length?STAGES.map((st,i)=>n[i]?`<div class="pct" style="margin:6px 0"><span style="width:8.5em;color:var(--text)">${esc(st)}</span><div class="bar"><i style="width:${Math.round(n[i]/ps.length*100)}%"></i></div><span>${n[i]}</span></div>`:'').join(''):'<p class="mute">No papers tracked yet.</p>'}</section>`}
+// One block per paper, in stage order; filled once it is past the idea stage.
+function pubLine(ps){const by=STAGES.map((st,i)=>[st,ps.filter(x=>(x.stage||'Idea')===st).length,i]).filter(x=>x[1]).reverse();
+  return `<div class="pline" aria-hidden="true">${ps.length<=30?by.map(([,n,i])=>`<i${i?' class="on"':''}></i>`.repeat(n)).join(''):''}</div><p>${by.map(([st,n])=>`<b>${n}</b> ${esc(st.toLowerCase())}`).join(', ')}</p>`}
+function vPipe(){const ps=pubItems();
+  return `<section class="card"><div class="bar-head"><h2>Lab papers</h2><a class="link" href="#papers">All papers</a></div>${ps.length?pubLine(ps):'<p class="mute">No papers tracked yet. <a class="link" href="#papers">Add the first one</a></p>'}</section>`}
 function vFeed(us,many){const ev=feed(us).slice(0,6);
   return `<section class="card"><h2>Recent activity</h2>${ev.length?ev.map(e=>`<div class="actv"><span class="ic sm ${e.c}">${ic(e.i,16)}</span><div><b>${esc(e.t)}</b><small>${many?esc(nm(e.u))+': ':''}${esc(e.s)}</small><small>${ago(e.at)}</small></div></div>`).join(''):'<p class="mute">No activity yet.</p>'}</section>`}
-const stat=(c,i,v,l)=>`<div class="stat"><span class="ic ${c}">${ic(i,22)}</span><div><b>${esc(v)}</b><span>${esc(l)}</span></div></div>`;
+const stat=(v,l)=>`<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`;
 const first=n=>(n||'').trim().split(/\s+/).pop()||'';
 function vNotice(){const n=S.cfg.notice;const has=n&&n.text;
   if(!has&&!T())return'';
-  return `<section class="card" style="border-left:5px solid var(--b)"><div class="bar-head"><h2>${ic('msg',18)} Announcement</h2>${T()?`<button class="btn sm" data-act="notice">${has?'Edit':'Post announcement'}</button>`:''}</div>${has?`<p class="pre">${esc(n.text)}</p><small class="mute">${n.by?esc(nm(n.by))+', ':''}${fmtTs(n.at)}</small>`:'<p class="mute">No announcement. Post one to show it at the top of everyone\'s dashboard.</p>'}</section>`}
+  return `<section class="card"><div class="bar-head"><h2>Announcement</h2>${T()?`<button class="btn sm" data-act="notice">${has?'Edit':'Post announcement'}</button>`:''}</div>${has?`<p class="pre">${esc(n.text)}</p><small class="mute">${n.by?esc(nm(n.by))+', ':''}${fmtTs(n.at)}</small>`:'<p class="mute">No announcement. Post one to show it at the top of everyone\'s dashboard.</p>'}</section>`}
 function heroAct(){const t=S.m[S.me]?.att?.[TODAY]||{},open=openDays().includes((new Date().getDay()+6)%7);
   if(!joined())return `<button class="hbtn" data-act="profile">${ic('users',18)}Complete my profile</button>`;
   if(t.in>0)return `<a class="hdone" href="#attendance">${ic('check',18)}Checked in at ${hm(t.in)}</a>`;
   if(!open)return `<span class="hdone">${ic('clock',18)}The lab is closed today</span>`;
   return `<button class="hbtn" data-act="in">${ic('check',18)}Check in now</button>`}
 function quickActs(){  const today=S.m[S.me]?.att?.[TODAY]||{};
-  const q=T()?[['pri','asg-new','plus','Post new work'],['','mt-new','cal','Schedule meeting'],['','#attendance','check','Mark attendance'],['','#progress','trend','Review progress']]
-    :[['','#projects','kanban','My projects'],['','#progress','trend','Weekly report'],['','#discussion','msg','Join discussion'],['','#meetings','cal','Meetings']];
+  if(!T())return'';const q=[['pri','asg-new','plus','Post new work'],['','mt-new','cal','Schedule meeting'],['','#attendance','check','Mark attendance'],['','#progress','trend','Review progress']];
   return `<nav class="qas" aria-label="Quick actions">${q.map(([c,a,i,l])=>a[0]==='#'?`<a class="qa ${c}" href="${a}">${ic(i)}<span>${esc(l)}</span></a>`:`<button class="qa ${c}" data-act="${a}">${ic(i)}<span>${esc(l)}</span></button>`).join('')}</nav>`;
 }
+/* The navy band: the project with the nearest open milestone, drawn to scale between its first and last date. */
+function lead(){const c=[];for(const p of Object.values(S.pj||{})){if(p.archived)continue;const mine=!!p.members[S.me];if(!mine&&!T())continue;
+    const dated=t=>t.due_date,sets=[[p.title,mainT(p).filter(dated)],...mainT(p).filter(t=>!t.done).map(m=>[m.title,subsOf(p,m.id).filter(dated)])];
+    for(const[name,ts]of sets){const f=ts.filter(t=>!t.done&&t.due_date>=TODAY).sort((a,b)=>a.due_date.localeCompare(b.due_date)),nx=f[0];if(!nx)continue;
+      c.push({p,name,ts,nx,k:(f.length>1?0:4)+(mine?0:2)+(f.some(t=>(t.assignees||[]).includes(S.me))?0:1)})}}
+  return c.sort((a,b)=>a.k-b.k||a.nx.due_date.localeCompare(b.nx.due_date))[0]||null}
+function ruler(L){const{p,nx}=L,by={};for(const t of L.ts){(by[t.due_date]||(by[t.due_date]=[])).push(t)}
+  let ds=Object.keys(by).sort();const i0=ds.indexOf(nx.due_date);
+  // At most five marks: one before the next milestone at most, and always the last one.
+  let pick=ds.slice(Math.max(0,i0-1),i0+4);const last=ds[ds.length-1];if(!pick.includes(last))pick[pick.length-1]=last;
+  const st=[TODAY,pick[0],p.start_date&&p.start_date<TODAY?p.start_date:TODAY].sort()[0],from=daysTo(st)<-60?iso(addD(parse(TODAY),-60)):st;pick=pick.filter(d=>d>=from);
+  const N=Math.max(1,Math.round((parse(last)-parse(from))/864e5)),x=d=>(Math.round((parse(d)-parse(from))/864e5)/N*100);
+  // Marks closer than 13% would print on top of each other: keep the next milestone and the last date first.
+  const keep=[];for(const d of [nx.due_date,last,...pick])if(!keep.includes(d)&&keep.every(k=>Math.abs(x(k)-x(d))>=(innerWidth<600?19:14)))keep.push(d);keep.sort();
+  let wk='';const step=N>400?28:N>200?14:7;for(let i=0;i<=N;i+=step)wk+=`<i class="wk" style="left:${(i/N*100).toFixed(2)}%"></i>`;
+  const now=x(TODAY),lab=d=>by[d].length>1&&!by[d].includes(nx)?pl(by[d].length,'task'):(by[d].includes(nx)?nx:by[d][0]).title;
+  return `<div class="rul"><div aria-hidden="true"><i class="ax"></i>${wk}<i class="gone" style="width:${now.toFixed(2)}%"></i><i class="now" style="left:${now.toFixed(2)}%"></i></div><span class="nowl" style="${now>70?`right:${(100-now).toFixed(2)}%`:`left:${now.toFixed(2)}%`}">Today ${sh(parse(TODAY))}</span><ol aria-label="Milestones of ${esc(L.name)}">${keep.map((d,i)=>{const w=(i<keep.length-1?x(keep[i+1]):115)-x(d);return `<li class="${d===nx.due_date?'nx':by[d].every(t=>t.done)?'dn':''}" style="left:${x(d).toFixed(2)}%;width:${w.toFixed(2)}%"><b>${sh(parse(d))}</b><span>${esc(lab(d))}${by[d].every(t=>t.done)?' (done)':''}</span></li>`}).join('')}</ol></div>`}
+function band(line,act){const L=lead(),me=first(S.names[S.me]);
+  if(!L)return `<section class="band"><div class="bandg one"><div><h1>${me?'Hello, '+esc(me):'FRD Lab'}</h1><p class="sub">${esc(line||'Here is how the lab is doing this week.')}</p>${act}</div></div></section>`;
+  const n=daysTo(L.nx.due_date),t=L.nx.title.length>70?L.nx.title.slice(0,67).trim()+'…':L.nx.title;
+  return `<section class="band"><div class="bandg"><div><p>${esc(L.name)}</p><h1>${n===0?'Due today':n===1?'1 day to go':n+' days to go'}: ${esc(t)}</h1>${line?`<p class="sub">${esc(line)}</p>`:''}${act}</div>${ruler(L)}</div></section>`}
+/* One strip at a time under the band: the weekly report first, then installing the app, then notifications. */
+const later=k=>{try{return Number(localStorage.getItem('frd-later-'+k)||0)>Date.now()}catch{return false}};
+function strips(){
+  const dow=(new Date().getDay()+6)%7;
+  if(joined()&&!T()&&!S.r[S.me]?.reps?.[WK0]&&dow>=3)return `<section class="strip"><div><b>Weekly report ${sh(W0)} to ${sh(addD(W0,6))}</b><span>Not sent yet. Your supervisor reads it on this page.</span></div><a class="btn" href="#progress">Write the report</a></section>`;
+  if(isPhone()&&canInstall()&&!later('install'))return `<section class="strip plain"><div><b>Add FRD Lab to your home screen</b><span>It opens like an app${isIOS()?', and iPhone needs this for notifications':''}.</span></div><button class="btn ghost" data-act="later" data-k="install">Not now</button><button class="btn" data-act="install">Add to home screen</button></section>`;
+  if(S.notif&&pushCan()&&Notification.permission==='default'&&!later('push'))return `<section class="strip plain"><div><b>Turn on notifications</b><span>New work, meetings, feedback and deadlines, even when this page is closed.</span></div><button class="btn ghost" data-act="later" data-k="push">Not now</button><button class="btn" data-act="push-on">Turn on</button></section>`;
+  return''}
 function vTong(){
-  const up=S.mt.filter(x=>x.date>=TODAY).sort(byDT).slice(0,3),nmMe=S.names[S.me]||'';
+  const up=S.mt.filter(x=>x.date>=TODAY).sort(byDT).slice(0,3);
   let h='';
   if(T()){const ms=mems();const pres=ms.filter(u=>S.m[u].att?.[TODAY]?.in>0).length,reg=ms.filter(u=>S.m[u].att?.[TODAY]?.reg||S.m[u].att?.[TODAY]?.in>0).length;
     let ung=0;for(const a of S.a)if(kindOf(a)==='bt')for(const u of ms){const r=S.r[u];if(r?.subs?.[a.id]&&!r?.grades?.[a.id])ung++}
     const rep=ms.filter(u=>S.r[u]?.reps?.[WK0]).length;
-    h+=`<section class="hero"><div><h2>Welcome back${nmMe?', '+esc(nmMe):''}!</h2><p>Here is how FRD Lab is doing this week.</p><div class="hchips"><span class="hchip">${pl(ms.length,'member')}</span><span class="hchip">${ung} to grade</span><span class="hchip">${rep}/${ms.length} reports in</span></div></div><div class="strk">${ic('users',40)}<div><b>${pres}</b><span>in the lab today</span></div></div></section>
-    ${vNotice()}<div class="stats">${stat('g','users',ms.length,'Members')}${stat('b','check',pres+'/'+reg,'In lab / booked today')}${stat('y','book',ung,'Submissions to grade')}${stat('p','trend',rep+'/'+ms.length,'Reports this week')}</div>${quickActs()}
-    <div class="main2"><div>${vMyTasks(4)}<section class="card"><div class="bar-head"><h2>Member progress</h2><a class="link" href="#progress">View all ${ic('arrow',16)}</a></div>${ms.length?ms.map(u=>{const p=lastPct(u),n=wkCount(u,W0),ok=S.r[u]?.reps?.[WK0];return `<div class="prow"><span class="pi ${ok?'g':'m'}">${ic(ok?'check':'clock')}</span><div><b>${esc(nm(u))}</b><div class="pct"><div class="bar"><i style="width:${p||0}%"></i></div><span>${p==null?'no report':p+'%'}, ${n}/${minDays()} lab days</span></div></div><button class="btn sm" data-act="mem" data-u="${esc(u)}">Review</button></div>`}).join(''):'<p class="mute">No members yet. Share this page so members can join.</p>'}</section></div><div>${vFeed(ms,true)}${vPipe()}</div></div>`;
+    h+=band('','')+strips()+`    ${vNotice()}<div class="stats">${stat(ms.length,'Members')}${stat(pres+'/'+reg,'In lab / booked today')}${stat(ung,'Submissions to grade')}${stat(rep+'/'+ms.length,'Reports this week')}</div>${quickActs()}
+    <div class="main2"><div>${vMyTasks(4)}<section class="card"><div class="bar-head"><h2>Member progress</h2><a class="link" href="#progress">View all</a></div>${ms.length?ms.map(u=>{const p=lastPct(u),n=wkCount(u,W0),ok=S.r[u]?.reps?.[WK0];return `<div class="prow"><span class="pi ${ok?'g':'m'}">${ic(ok?'check':'clock')}</span><div><b>${esc(nm(u))}</b><div class="pct"><div class="bar"><i style="width:${p||0}%"></i></div><span>${p==null?'no report':p+'%'}, ${n}/${minDays()} lab days</span></div></div><button class="btn sm" data-act="mem" data-u="${esc(u)}">Review</button></div>`}).join(''):'<p class="mute">No members yet. Share this page so members can join.</p>'}</section></div><div>${vFeed(ms,true)}${vPipe()}</div></div>`;
   }else{
     const g=stats(S.me),bt=S.a.filter(a=>kindOf(a)==='bt'),done=bt.filter(a=>S.r[S.me]?.subs?.[a.id]).length,lp=lastPct(S.me);
-    h+=joinBanner();
-    h+=`<section class="hero"><div><h2>Welcome back${nmMe?', '+esc(nmMe):''}!</h2><p>${g.st?`You're on a ${g.st}-day lab streak. Keep it going.`:'Check in when you reach the lab to start a streak.'}</p><div class="hchips"><span class="hchip">Level ${g.lvl}</span><span class="hchip">${g.xp} XP</span>${joined()?`<span class="hchip">${esc(S.m[S.me].role||'Member')}</span>`:''}</div>${heroAct()}</div><div class="strk">${ic('flame',40)}<div><b>${g.st}</b><span>Day streak</span></div></div></section>
-    ${vNotice()}<div class="stats">${stat('g','check',wkCount(S.me,W0)+'/'+minDays(),'Lab days this week')}${stat('b','book',done+'/'+bt.length,'Assignments submitted')}${stat('y','trophy',g.got,'Achievements')}${stat('p','trend',(lp??0)+'%','Project progress')}</div>${quickActs()}`;
+    h+=band(g.st?`You are on a ${g.st}-day lab streak. Level ${g.lvl}, ${g.xp} XP.`:`Check in at the lab to start a streak. Level ${g.lvl}, ${g.xp} XP.`,heroAct())+strips()+joinBanner()+`    ${vNotice()}<div class="stats">${stat(wkCount(S.me,W0)+'/'+minDays(),'Lab days this week')}${stat(done+'/'+bt.length,'Assignments submitted')}${stat(g.got,'Achievements')}${stat((lp??0)+'%','Project progress')}</div>${quickActs()}`;
     const work=S.a.filter(a=>kindOf(a)!=='tlieu').sort((x,y)=>dueTs(x)-dueTs(y)||(y.at||0)-(x.at||0)).slice(0,4);
-    h+=`<div class="main2"><div>${vMyTasks(4)}<section class="card"><div class="bar-head"><h2>Your learning</h2><a class="link" href="#classroom">View all ${ic('arrow',16)}</a></div><div class="bar-head" style="margin:0 0 4px"><b style="color:var(--ink)">Overall project progress</b><span class="mute">${lp??0}%</span></div><div class="bar"><i style="width:${lp??0}%"></i></div>
-    ${work.length?work.map(a=>{const[l,c]=aStatus(a,S.me),done=c==='ok',late=c==='bad';return `<div class="prow"><span class="pi ${done?'g':late?'r':'b'}">${ic(done?'check':late?'clock':'play')}</span><div><b>${esc(a.title)}</b><small>${KIND[kindOf(a)]}, ${a.due?'due '+esc(fmtDue(a)):'no deadline'}</small></div>${done?`<span class="badge ok">${esc(l)}</span>`:`<button class="btn sm ${late?'':'dark'}" data-act="asg" data-id="${esc(a.id)}">${l==='Not submitted'||l==='Awaiting input'?'Start':'Open'}</button>`}</div>`}).join(''):'<p class="mute" style="margin-top:12px">Nothing assigned yet.</p>'}</section></div>
+    h+=`<div class="main2"><div>${vMyTasks(4)}<section class="card"><div class="bar-head"><h2>Your work</h2><a class="link" href="#classroom">View all</a></div>    ${work.length?work.map(a=>{const[l,c]=aStatus(a,S.me),done=c==='ok',late=c==='bad';return `<div class="prow"><span class="pi ${done?'g':late?'r':'b'}">${ic(done?'check':late?'clock':'play')}</span><div><b>${esc(a.title)}</b><small>${KIND[kindOf(a)]}, ${a.due?'due '+esc(fmtDue(a)):'no deadline'}</small></div>${done?`<span class="badge ok">${esc(l)}</span>`:`<button class="btn sm ${late?'':'dark'}" data-act="asg" data-id="${esc(a.id)}">${l==='Not submitted'||l==='Awaiting input'?'Start':'Open'}</button>`}</div>`}).join(''):'<p class="mute" style="margin-top:12px">Nothing assigned yet.</p>'}</section></div>
     <div>${vFeed(S.me?[S.me]:[],false)}<section class="card"><h2>Achievements</h2><div class="achs">${g.all.map(([n,o])=>`<span class="ach${o?'':' off'}">${ic('trophy',14)}${esc(n)}</span>`).join('')}</div><p class="mute" style="font-size:13px;margin-top:10px">XP: 10 per lab day, 20 per submission, 15 per report, 5 per reply or topic.</p></section></div></div>`;
   }
   h+=`<div class="grid2"><section class="card"><h2>Lab research direction</h2>${S.cfg.direction?`<p class="pre">${esc(S.cfg.direction)}</p>`:`<p class="mute">${T()?'No direction yet. Open Settings to write the lab\'s overall research direction.':'The lab head has not posted a research direction yet.'}</p>`}${S.cfg.goals?`<h3>Publication goals</h3><p class="pre">${esc(S.cfg.goals)}</p>`:''}</section>
-  <section class="card"><div class="bar-head"><h2>Upcoming meetings</h2><a class="link" href="#meetings">Calendar ${ic('arrow',16)}</a></div>${up.length?up.map(mtRow).join(''):'<p class="mute">No upcoming meetings.</p>'}</section></div>`;
+  <section class="card"><div class="bar-head"><h2>Upcoming meetings</h2><a class="link" href="#meetings">Calendar</a></div>${up.length?up.map(mtRow).join(''):'<p class="mute">No upcoming meetings.</p>'}</section></div>`;
   return h}
+/* ---------- More, home-screen install, notifications ---------- */
+const UA=navigator.userAgent;
+const isIOS=()=>/iPhone|iPad|iPod/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1);
+const isPhone=()=>isIOS()||/Android/.test(UA);
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const inApp=()=>/FBAN|FBAV|Zalo|Instagram|Line\/|Messenger|; wv\)/i.test(UA);   // browsers inside other apps cannot install
+let instEv=null,installed=false;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;if(S.ready)render()});
+addEventListener('appinstalled',()=>{instEv=null;installed=true;toast('FRD Lab is on your device now. Open it from its icon.');if(S.ready)render()});
+const canInstall=()=>!standalone()&&!installed&&(!!instEv||isPhone());
+async function installApp(){
+  if(instEv&&!inApp()){const e=instEv;instEv=null;e.prompt();const r=await e.userChoice.catch(()=>null);if(r?.outcome!=='accepted'&&S.ready)render();return}
+  const url=location.origin+location.pathname;
+  if(inApp()){modal('Open in your browser first',`<p>This page is open inside another app, which cannot add it to your home screen.</p><ol class="steps"><li>Copy the address below.</li><li>Open <b>${isIOS()?'Safari':'Chrome'}</b> and paste it.</li><li>Sign in, then press “Add to home screen” again.</li></ol><label for="in-u">Address</label><input id="in-u" readonly value="${esc(url)}">`,null,'','<button type="button" class="btn pri" data-copy="in-u">Copy address</button>');return}
+  modal('Add to home screen',isIOS()?`<ol class="steps"><li>Press ${ic('share',22)} <b>Share</b> in your browser. If you do not see it, press the three dots first.</li><li>Scroll down and choose <b>Add to Home Screen</b>.</li><li>Press <b>Add</b>. FRD Lab opens from its own icon after that.</li></ol><p class="mute">The first time you open it you sign in once more, then turn on notifications under More.</p>`
+    :`<ol class="steps"><li>Open the browser menu (three dots or lines).</li><li>Choose <b>Install app</b> or <b>Add to Home screen</b>.</li><li>Confirm. FRD Lab opens from its own icon after that.</li></ol>`,null)}
+document.addEventListener('click',e=>{if(e.target.closest('[data-install]'))installApp();const c=e.target.closest('[data-copy]');if(c){const t=document.getElementById(c.dataset.copy);t.select();try{navigator.clipboard.writeText(t.value).then(()=>toast('Copied.'),()=>{})}catch{}}});
+const lrow=(i,t,o)=>{const a=o.href?`href="${o.href}"`:`type="button" data-act="${o.act}"`;return `<${o.href?'a':'button'} class="lrow" ${a}>${ic(i,24)}<span>${t}${o.sub?`<small>${esc(o.sub)}</small>`:''}</span>${o.end||(o.href?ic('right',20):'<span></span>')}</${o.href?'a':'button'}>`};
+function vMore(){const p=S.prof[S.me]||{},n=unread();
+  return `<section class="band"><div class="bandg one"><div><h1>${esc(p.full_name||p.email||'FRD Lab')}</h1><p class="sub">${esc(S.admin?'Lab admin':p.lab_role||'Member')}, Fintech R&amp;D Lab</p></div></div></section>
+  <div class="moreg"><nav aria-label="Other sections">${TABS.filter(t=>!t[3]).map(([k,l,i])=>lrow(i,l,{href:'#'+k})).join('')}</nav>
+  <div>${lrow('user','Profile and password',{act:'profile'})}${S.notif?lrow('bell','Notifications',{href:'#notifications',sub:n?n+' unread':pushState()==='on'?'On for this device':'Off for this device'}):S.admin?lrow('bell','Notifications',{href:'#notifications',sub:'Not set up in the lab database yet'}):''}${canInstall()?lrow('phone','Add to home screen',{act:'install',sub:'Open FRD Lab like an app'}):''}${S.admin?lrow('gear','Lab settings and members',{act:'settings'}):''}${lrow('out','Sign out',{act:'signout'})}</div></div>`}
+/* Kinds must match notify() calls in supabase/notifications.sql */
+const NK=[['announce','Announcements'],['meeting','Meetings','New, changed or cancelled, and one hour before'],['work','Classroom','New work, changed deadlines, and the day before a deadline'],['feedback','Grades and feedback','Grades, report feedback and research direction'],['task','Project tasks','Tasks given to you, and the day before they are due'],['reply','Replies to my topics'],['reminder','Weekly report reminder','Saturday evening, only if you have not sent it']];
+const NKA=[['report','Reports and submissions','When a member sends one']];
+const unread=()=>(S.notif||[]).filter(x=>!x.read_at).length;
+const pushCan=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+const pushState=()=>!pushCan()?'none':Notification.permission==='denied'?'blocked':Notification.permission==='granted'&&S.push?'on':'off';
+function vNotif(){
+  if(!S.notif)return `<section class="card"><p class="mute">${S.admin?'Notifications are not set up in the lab database yet. Follow “Notifications” in README.md: run one SQL file and deploy one function.':'Notifications are not available yet.'}</p></section>`;
+  const st=pushState(),N=S.notif,box=st==='on'?`<p>On for this device.</p><div class="acts" style="justify-content:flex-start"><button class="btn" data-act="push-test">Send a test</button><button class="btn" data-act="push-off">Turn off here</button></div>`
+    :st==='blocked'?'<p>Your browser is blocking notifications from this site. Allow them in the browser or phone settings for FRD Lab, then come back here.</p>'
+    :st==='none'?(isIOS()&&!standalone()?'<p>On iPhone and iPad, add FRD Lab to your home screen first, then open it from there and turn notifications on.</p><div class="acts" style="justify-content:flex-start"><button class="btn pri" data-act="install">Add to home screen</button></div>':'<p>This browser cannot show notifications when the page is closed. New items still appear in the list here.</p>')
+    :'<p>Get told about the things below even when FRD Lab is closed.</p><div class="acts" style="justify-content:flex-start"><button class="btn pri" data-act="push-on">Turn on notifications</button></div>';
+  return `<div class="main2"><section class="card"><div class="bar-head"><h2>Latest</h2>${unread()?'<button class="link" data-act="nt-all">Mark all as read</button>':''}</div>${N.length?N.map(n=>`<button class="nt${n.read_at?'':' new'}" data-act="nt" data-id="${esc(n.id)}"><i></i><span><b>${n.read_at?'':'<span class="sr">Unread: </span>'}${esc(n.title)}</b>${n.body?`<span>${esc(n.body)}</span><br>`:''}<small>${ago(ms(n.created_at))}</small></span></button>`).join(''):'<p class="mute">Nothing yet. New work, meetings and feedback will show here.</p>'}</section>
+  <div><section class="card"><h2>This device</h2>${box}</section><section class="card"><h2>What to tell me about</h2>${[...NK,...(S.admin?NKA:[])].filter(([k])=>!(S.admin&&k==='reminder')).map(([k,l,d])=>`<label class="swl"><span>${l}${d?`<small>${d}</small>`:''}</span><input type="checkbox" data-nk="${k}"${S.muted?.has(k)?'':' checked'}></label>`).join('')}</section></div></div>`}
+let nkQ=Promise.resolve(),nkN=0;   // one save at a time, each with the latest choices
+document.addEventListener('change',e=>{const t=e.target,k=t.dataset?.nk;if(!k)return;const set=on=>{S.muted=new Set(S.muted);on?S.muted.delete(k):S.muted.add(k)},on=t.checked;set(on);nkN++;
+  nkQ=nkQ.then(()=>ups('notify_prefs',{user_id:S.me,off:[...S.muted]},'user_id')).then(()=>toast('Saved.'),err=>{set(!on);fail(err);render()}).finally(()=>nkN--)});
+function markRead(ids){if(!ids.length)return;const at=tsNow();for(const n of S.notif)if(ids.includes(n.id))n.read_at=at;
+  q(SB.from('notifications').update({read_at:at}).in('id',ids)).catch(()=>{});try{if(!unread())navigator.clearAppBadge?.()?.catch?.(()=>{})}catch{}}
+async function pushFn(body,quiet){const{data,error}=await SB.functions.invoke('push',{body});
+  if(error||data?.error){let m=data?.error||'';try{m=m||(await error.context?.json())?.error||''}catch{}if(!quiet)toast(m||'The notification service is not answering. Tell a lab admin.');throw error||new Error(m)}return data}
+const b64u=a=>btoa(String.fromCharCode(...new Uint8Array(a))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const swReg=async()=>pushCan()?await navigator.serviceWorker.getRegistration():null;
+async function pushSave(reg,quiet){const{key}=await pushFn({action:'key'},quiet);let sub=await reg.pushManager.getSubscription();
+  if(sub&&b64u(sub.options.applicationServerKey)!==key){await sub.unsubscribe();sub=null}
+  if(!sub){const raw=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:raw})}
+  const j=sub.toJSON();await q(SB.rpc('save_push',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth}));S.push=true;try{localStorage.setItem('frd-push',S.me)}catch{}}
+async function pushOn(){
+  if(!pushCan()){if(isIOS()&&!standalone())installApp();else toast('This browser does not support notifications.');return}
+  const perm=await Notification.requestPermission();   // must be the first await: the browser only allows it right after a press
+  if(perm!=='granted'){toast(perm==='denied'?'Notifications are blocked. Allow them in the browser settings for this site.':'Notifications stay off.');render();return}
+  try{const reg=await swReg();if(!reg)throw new Error('no service worker');await pushSave(reg);toast('Notifications are on for this device.')}
+  catch(e){console.warn(e);if(!/FunctionsHttp|FunctionsFetch|FunctionsRelay/.test(e?.name||''))toast('Could not turn notifications on. Try again.')}
+  render()}
+async function pushOff(quiet){S.push=false;try{localStorage.removeItem('frd-push')}catch{}
+  try{const reg=await swReg(),sub=reg&&await reg.pushManager.getSubscription();if(!sub)return;const ep=sub.endpoint;await sub.unsubscribe();if(S.me)await SB.from('push_subscriptions').delete().match({endpoint:ep})}catch(e){if(!quiet)console.warn(e)}}
+// After sign-in: keep this device's subscription with the person who turned it on, and drop anyone else's.
+async function pushSync(){try{const reg=await swReg();if(!reg||!S.notif)return;let own=null;try{own=localStorage.getItem('frd-push')}catch{}
+    const sub=await reg.pushManager.getSubscription();
+    if(own===S.me&&Notification.permission==='granted'){if(sub){S.push=true;render()}await pushSave(reg,true)}else if(sub)await pushOff(true);render()}catch(e){console.warn('push',e)}}
+if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',e=>{const h=String(e.data?.go||'').slice(1);if(!ROUTES.has(h)||!S.started)return;if($('#dlgf'))toast('Save or close this window first, then open the bell.');else location.hash=h;reloadSoon()});
+if('serviceWorker'in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname)))addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(e=>console.warn('sw',e)));
+
 /* ---------- Classroom ---------- */
 function comments(key){const out=[];for(const u in S.p){const cm=S.p[u].cm||{};for(const id in cm){const c=cm[id];if(c&&c.th===key&&!c.del)out.push({...c,id,u})}}return out.sort((x,y)=>x.at-y.at)}
 function aStatus(a,u){const k=kindOf(a);
@@ -237,14 +344,14 @@ function aStatus(a,u){const k=kindOf(a);
 function aRow(a){const k=kindOf(a);let st='';
   if(T()){if(k==='bt'){const ms=mems();st=`<span class="badge">${ms.filter(u=>S.r[u]?.subs?.[a.id]).length}/${ms.length} submitted</span>`}else if(k==='tl')st=`<span class="badge">${pl(comments('a:'+a.id).length,'reply')}</span>`}
   else if(k!=='tlieu'){const[l,c]=aStatus(a,S.me);st=`<span class="badge ${c}">${esc(l)}</span>`}
-  return `<button class="row" data-act="asg" data-id="${esc(a.id)}"><span class="tm">${KIND[k]}<b>${esc(dueShort(a))}</b></span><span><b>${esc(a.title)}</b><small>${a.due?'Due '+esc(fmtDue(a)):'No deadline'}</small></span>${st}</button>`}
+  return `<button class="row" data-act="asg" data-id="${esc(a.id)}"><span class="tm">${KIND[k]}${a.due?`<b>${esc(dueShort(a))}</b>`:''}</span><span><b>${esc(a.title)}</b><small>${a.due?'Due '+esc(fmtDue(a)):k==='bt'?'No deadline':'Posted '+esc(sh(new Date(a.at)))}</small></span>${st}</button>`}
 function vLop(){
   if(S.asg){const a=S.a.find(x=>x.id===S.asg);if(a)return vAsg(a);S.asg=null}
   const list=S.a.filter(a=>S.fk==='all'||kindOf(a)===S.fk).sort((x,y)=>(y.at||0)-(x.at||0));
   return `<div class="bar-head"><div class="filters">${[['all','All'],['bt','Assignments'],['tl','Discussions'],['tlieu','Materials']].map(([k,l])=>`<button class="f" data-act="fk" data-k="${k}" aria-pressed="${S.fk===k}">${l}</button>`).join('')}</div>${T()?'<button class="btn pri" data-act="asg-new">Post new work</button>':''}</div>
   <section class="card">${list.length?list.map(aRow).join(''):`<p class="mute">${T()?'Nothing posted yet. Use "Post new work" to set an assignment, open a discussion or share a reading.':'Nothing has been posted yet.'}</p>`}</section>`}
 function vAsg(a){const k=kindOf(a);
-  let h=`<button class="link" data-act="back">‹ Back to classroom</button><section class="card"><div class="bar-head"><div><span class="badge">${KIND[k]}</span><h2 style="margin-top:10px">${esc(a.title)}</h2><p class="mute">${a.due?'Due: '+esc(fmtDue(a)):'No deadline'}${k==='bt'?', marked out of '+esc(a.pts||10):''}. Posted ${fmtTs(a.at)}${a.by?' by '+esc(nm(a.by)):''}.</p></div>${T()?`<div class="filters"><button class="btn sm" data-act="asg-edit" data-id="${esc(a.id)}">Edit</button><button class="btn sm" data-act="asg-del" data-id="${esc(a.id)}">Delete</button></div>`:''}</div>${a.desc?`<p class="pre">${esc(a.desc)}</p>`:''}${a.link?`<p><a class="link" href="${safeUrl(a.link)}" target="_blank" rel="noopener">Open attached material</a></p>`:''}</section>`;
+  let h=`<button class="link" data-act="back">${ic('left',18)}Back to classroom</button><section class="card"><div class="bar-head"><div><span class="badge">${KIND[k]}</span><h2 style="margin-top:10px">${esc(a.title)}</h2><p class="mute">${a.due?'Due: '+esc(fmtDue(a)):'No deadline'}${k==='bt'?', marked out of '+esc(a.pts||10):''}. Posted ${fmtTs(a.at)}${a.by?' by '+esc(nm(a.by)):''}.</p></div>${T()?`<div class="filters"><button class="btn sm" data-act="asg-edit" data-id="${esc(a.id)}">Edit</button><button class="btn sm" data-act="asg-del" data-id="${esc(a.id)}">Delete</button></div>`:''}</div>${a.desc?`<p class="pre">${esc(a.desc)}</p>`:''}${a.link?`<p><a class="link" href="${safeUrl(a.link)}" target="_blank" rel="noopener">Open attached material</a></p>`:''}</section>`;
   const lp=Object.values(S.pj||{}).filter(p=>p.assignment_id===a.id);
   if(k==='bt'&&(T()||lp.length))h+=`<section class="card"><div class="bar-head"><h2>${T()?'Project boards':'Your project board'}</h2>${T()?`<button class="btn sm" data-act="pj-from-asg" data-id="${esc(a.id)}">${ic('kanban',16)}Create project</button>`:''}</div>${lp.length?lp.map(p=>`<div class="prow"><span class="pi b">${ic('kanban')}</span><div><b>${esc(p.title)}</b><small>${pl(mainT(p).length,'task')}, ${pProg(p)}% done, ${pl(Object.keys(p.members).length,'member')}</small></div><button class="btn sm" data-act="pj" data-id="${esc(p.id)}">Open board</button></div>`).join(''):'<p class="mute">Turn this assignment into a project board: pick the members, give each one a main task, then track sub-tasks and deadlines on a timeline.</p>'}</section>`;
   if(k==='bt')h+=T()?vGrade(a):vSubmit(a);
@@ -275,7 +382,7 @@ function topics(){const out=[];
   return out.map(t=>{const cs=comments(t.key);return{...t,n:cs.length,last:cs.length?cs[cs.length-1].at:t.at}}).sort((x,y)=>(y.last||0)-(x.last||0))}
 function vTL(){
   if(S.thread){const t=topics().find(x=>x.key===S.thread);
-    if(t)return `<button class="link" data-act="back">‹ All topics</button><section class="card"><div class="bar-head"><div><h2>${esc(t.title)}</h2><p class="mute">${esc(nm(t.u))}, ${fmtTs(t.at)}${t.asg?'. Set by the lab head.':''}</p></div>${(!t.asg&&(t.u===S.me||T()))?`<button class="btn sm" data-act="tp-del" data-u="${esc(t.u)}" data-id="${esc(t.id)}">Delete topic</button>`:''}</div>${t.body?`<p class="pre">${esc(t.body)}</p>`:''}</section><section class="card">${vThread(t.key)}</section>`;
+    if(t)return `<button class="link" data-act="back">${ic('left',18)}All topics</button><section class="card"><div class="bar-head"><div><h2>${esc(t.title)}</h2><p class="mute">${esc(nm(t.u))}, ${fmtTs(t.at)}${t.asg?'. Set by the lab head.':''}</p></div>${(!t.asg&&(t.u===S.me||T()))?`<button class="btn sm" data-act="tp-del" data-u="${esc(t.u)}" data-id="${esc(t.id)}">Delete topic</button>`:''}</div>${t.body?`<p class="pre">${esc(t.body)}</p>`:''}</section><section class="card">${vThread(t.key)}</section>`;
     S.thread=null}
   const ts=topics();
   return `<div class="bar-head"><span></span>${S.me?'<button class="btn pri" data-act="tp-new">New topic</button>':''}</div><section class="card">${ts.length?ts.map(t=>`<button class="row" data-act="th" data-k="${esc(t.key)}"><span class="tm">${t.asg?'Set by head':'Topic'}<b>${t.last?sh(new Date(t.last)):'-'}</b></span><span><b>${esc(t.title)}</b><small>${esc(nm(t.u))}${t.last?', last activity '+fmtTs(t.last):''}</small></span><span class="badge">${pl(t.n,'reply')}</span></button>`).join(''):'<p class="mute">No discussion topics yet.</p>'}</section>`}
@@ -290,7 +397,7 @@ function vLich(){
     cells+=`<div class="cell${d.getMonth()!==m0.getMonth()?' out':''}${ds===TODAY?' today':''}"${T()?` data-act="day" data-d="${ds}" title="Schedule a meeting on ${sh(d)}"`:''}><span class="dn">${d.getDate()}</span>${ms.map(x=>`<button class="chip" data-act="mt" data-id="${esc(x.id)}" title="${esc(x.title)}">${esc(x.start||'')} ${esc(x.title)}</button>`).join('')}${rc?`<span class="rc">${rc} in lab</span>`:''}</div>`}
   const up=S.mt.filter(x=>x.date>=TODAY).sort(byDT);
   return `<div class="bar-head"><div class="filters"><button class="btn sm" data-act="mon" data-n="-1" aria-label="Previous month">‹</button><h2 style="margin:0 6px">${MON[m0.getMonth()]} ${m0.getFullYear()}</h2><button class="btn sm" data-act="mon" data-n="1" aria-label="Next month">›</button><button class="btn sm" data-act="mon" data-n="0">This month</button></div>${T()?'<button class="btn pri" data-act="mt-new">Schedule meeting</button>':''}</div>
-  <section class="card"><div class="cal">${DOW.map(d=>`<div class="h">${d}</div>`).join('')}${cells}</div><p class="mute" style="margin-top:10px">Blue tags are meetings. The turquoise count shows how many members booked the lab that day.${T()?' Click a day to schedule a meeting.':''}</p></section>
+  <section class="card"><div class="cal">${DOW.map(d=>`<div class="h">${d}</div>`).join('')}${cells}</div><p class="mute" style="margin-top:10px">Blue marks are meetings. The turquoise count shows how many members booked the lab that day.${T()?' Click a day to schedule a meeting.':''}</p></section>
   <section class="card"><h2>Upcoming meetings</h2>${up.length?up.map(mtRow).join(''):'<p class="mute">No upcoming meetings.</p>'}</section>`}
 function mtOpen(id){const x=S.mt.find(m=>m.id===id);if(!x)return;
   const ys=mems().filter(u=>S.m[u].rsvp?.[id]==='yes'),ns=mems().filter(u=>S.m[u].rsvp?.[id]==='no'),my=S.m[S.me]?.rsvp?.[id];
@@ -352,7 +459,7 @@ function vTDt(){
   return `<section class="card"><div class="bar-head"><h2>Member progress</h2>${ms.length?expBtn('exp-prog'):''}</div>${ms.length?`<table class="stack"><thead><tr><th>Member</th><th>Research topic</th><th>Progress</th><th>Latest report</th><th class="num">Lab days this week</th><th class="num">Work submitted</th><th></th></tr></thead><tbody>${ms.map(u=>{const m=S.m[u],r=S.r[u]||{},lk=repsOf(u)[0]?.[0],p=lastPct(u),sub=bt.filter(a=>r.subs?.[a.id]).length,n=wkCount(u,W0);
   return `<tr><td><b>${esc(nm(u))}</b><br><small class="mute">${esc([m.role||'Member',m.sid,m.cls].filter(Boolean).join(', '))}</small></td><td>${esc(m.topic||'Not set')}</td><td><div class="pct"><div class="bar"><i style="width:${p||0}%"></i></div><span>${p==null?'-':p+'%'}</span></div></td><td>${lk?(lk===WK0?'<span class="badge ok">This week</span>':'Week of '+sh(parse(lk))):'<span class="badge bad">None</span>'}</td><td class="num">${n}/${minDays()}</td><td class="num">${sub}/${bt.length}</td><td><button class="btn sm" data-act="mem" data-u="${esc(u)}">Review</button></td></tr>`}).join('')}</tbody></table>`:'<p class="mute">No members have created a profile yet. Share this page with lab members so they can join.</p>'}</section>`}
 function vMem(u){const m=S.m[u],r=S.r[u]||{},reps=repsOf(u),bt=S.a.filter(a=>kindOf(a)==='bt').sort((a,b)=>(b.at||0)-(a.at||0));
-  return `<button class="link" data-act="back">‹ All members</button><section class="card"><h2>${esc(nm(u))}</h2><p class="mute">${esc(m.role||'Member')}${m.sid?', student ID '+esc(m.sid):''}${m.cls?', class '+esc(m.cls):''}${m.joined?', joined '+fmtTs(m.joined):''}</p><p class="mute">${esc(S.prof[u]?.email||'')}${S.contact?.[u]?' · '+esc(S.contact[u]):''}</p><p><b>Research topic:</b> ${esc(m.topic||'Not set')}</p>
+  return `<button class="link" data-act="back">${ic('left',18)}All members</button><section class="card"><h2>${esc(nm(u))}</h2><p class="mute">${esc(m.role||'Member')}${m.sid?', student ID '+esc(m.sid):''}${m.cls?', class '+esc(m.cls):''}${m.joined?', joined '+fmtTs(m.joined):''}</p><p class="mute">${esc(S.prof[u]?.email||'')}${S.contact?.[u]?', '+esc(S.contact[u]):''}</p><p><b>Research topic:</b> ${esc(m.topic||'Not set')}</p>
   <label for="dh-${esc(u)}">Your direction for this member</label><textarea id="dh-${esc(u)}" rows="4">${esc(r.note?.text||'')}</textarea><div class="acts">${r.note?.at?`<span class="mute">Updated ${fmtTs(r.note.at)}</span>`:''}<button class="btn pri" data-act="dh" data-u="${esc(u)}">Save direction</button></div></section>
   <div class="grid2"><section class="card"><h2>Progress reports</h2>${reps.length?reps.map(([k,x])=>repCard(u,k,x,true)).join(''):'<p class="mute">No reports sent yet.</p>'}</section>
   <section class="card"><h2>Assignments</h2>${bt.length?bt.map(a=>{const[l,c]=aStatus(a,u);return `<button class="row" data-act="asg" data-id="${esc(a.id)}"><span class="tm">Due<b>${esc(dueShort(a))}</b></span><span><b>${esc(a.title)}</b></span><span class="badge ${c}">${esc(l)}</span></button>`}).join(''):'<p class="mute">No assignments posted yet.</p>'}
@@ -373,11 +480,11 @@ function hitToItem(h){return{doi:(h.doi||'').toLowerCase(),title:h.title||'',aut
 const libField=(id,l,v,ph='')=>`<div><label for="${id}">${l}</label><input id="${id}" value="${esc(v||'')}" placeholder="${esc(ph)}"></div>`;
 function vLib(){const items=libItems(),q=(S.lq||'').toLowerCase(),list=q?items.filter(x=>[x.title,x.authors,x.venue,x.doi,x.tags,x.note].join(' ').toLowerCase().includes(q)):items;
   let h='';
-  if(S.me)h+=`<section class="card"><h2>Add a paper</h2><label for="lb-doi">DOI</label><div class="filters" style="flex-wrap:nowrap"><input id="lb-doi" placeholder="10.xxxx/xxxxx or https://doi.org/..."><button class="btn" data-act="lib-fill" style="flex:none">${ic('search',16)}Fill from DOI</button></div><div class="two">${libField('lb-t','Title','')}${libField('lb-a','Authors (separate with ;)','')}${libField('lb-y','Year','')}${libField('lb-v','Journal or conference','')}${libField('lb-u','Link (PDF or page)','','https://')}${libField('lb-g','Tags','','fintech, survey, method')}</div><label for="lb-n">Why it matters for the lab</label><textarea id="lb-n" rows="2"></textarea><div class="acts"><span class="mute note">Details come from Crossref, the free DOI registry.</span><button class="btn pri" data-act="lib-save">Save to library</button></div></section>`;
-  if(S.me&&sciteOk())h+=`<section class="card"><h2>Search the literature (Crossref)</h2><div class="filters" style="flex-wrap:nowrap"><input id="lb-q2" placeholder="e.g. blockchain credit scoring SMEs"><button class="btn dark" data-act="lib-search" style="flex:none">${ic('search',16)}Search</button></div>${S.sr?(S.sr.length?S.sr.map((x,i)=>`<div class="prow"><span class="pi b">${ic('file')}</span><div><b>${esc(x.title)}</b><small>${esc(x.authors)}${x.year?' ('+esc(x.year)+')':''}${x.venue?'. '+esc(x.venue):''}${x.doi?'. '+esc(x.doi):''}</small></div><button class="btn sm" data-act="lib-add" data-k="${i}">Add</button></div>`).join(''):'<p class="mute">No results. Try other keywords.</p>'):''}</section>`;
-  h+=`<section class="card"><div class="bar-head"><h2>Reading list (${items.length})</h2><div class="filters"><input id="lb-filter" placeholder="Filter by title, author, tag" style="width:min(300px,100%)" value="${esc(S.lq||'')}">${items.length?expBtn('exp-lib'):''}</div></div>${list.length?list.map(x=>{const own=x.u===S.me||T();return `<div class="cm"><div class="bar-head" style="margin:0;align-items:flex-start"><div style="flex:1 1 320px"><b style="color:var(--ink)">${esc(x.title||'Untitled')}</b><div class="mute" style="font-size:14px">${esc(x.authors||'')}${x.year?' ('+esc(x.year)+')':''}${x.venue?'. '+esc(x.venue):''}</div></div><div class="filters"><button class="btn sm" data-act="lib-copy" data-u="${esc(x.u)}" data-id="${esc(x.id)}">Copy APA</button>${own?`<button class="btn sm" data-act="lib-del" data-u="${esc(x.u)}" data-id="${esc(x.id)}">Remove</button>`:''}</div></div>
+  h+=`<section class="card"><div class="bar-head"><h2>Reading list (${items.length})</h2><div class="filters">${S.me?'<button class="btn sm pri" data-act="lib-go">Add a paper</button>':''}<input id="lb-filter" placeholder="Filter by title, author, tag" style="width:min(300px,100%)" value="${esc(S.lq||'')}">${items.length?expBtn('exp-lib'):''}</div></div>${list.length?list.map(x=>{const own=x.u===S.me||T();return `<div class="cm"><div class="bar-head" style="margin:0;align-items:flex-start"><div style="flex:1 1 320px"><b style="color:var(--ink)">${esc(x.title||'Untitled')}</b><div class="mute" style="font-size:14px">${esc(x.authors||'')}${x.year?' ('+esc(x.year)+')':''}${x.venue?'. '+esc(x.venue):''}</div></div><div class="filters"><button class="btn sm" data-act="lib-copy" data-u="${esc(x.u)}" data-id="${esc(x.id)}">Copy APA</button>${own?`<button class="btn sm" data-act="lib-del" data-u="${esc(x.u)}" data-id="${esc(x.id)}">Remove</button>`:''}</div></div>
     <div class="filters" style="margin-top:6px">${x.doi?`<a class="link sm" href="https://doi.org/${encodeURI(x.doi)}" target="_blank" rel="noopener">DOI ${esc(x.doi)}</a>`:''}${x.url?`<a class="link sm" href="${safeUrl(x.url)}" target="_blank" rel="noopener">${x.oa?'Open access copy':'Link'}</a>`:''}<a class="link sm" href="https://scholar.google.com/scholar?q=${encodeURIComponent(x.doi||x.title||'')}" target="_blank" rel="noopener">Google Scholar</a><a class="link sm" href="https://www.semanticscholar.org/search?q=${encodeURIComponent(x.title||x.doi||'')}" target="_blank" rel="noopener">Semantic Scholar</a></div>
-    ${x.tags?`<div class="filters" style="margin-top:6px">${String(x.tags).split(',').map(t=>t.trim()).filter(Boolean).map(t=>`<span class="badge ac">${esc(t)}</span>`).join('')}</div>`:''}${x.note?`<div class="fb pre">${esc(x.note)}</div>`:''}<small class="mute">Added by ${esc(nm(x.u))}, ${fmtTs(x.at)}</small></div>`}).join(''):`<p class="mute">${q?'No papers match that filter.':'The reading list is empty. Add the first paper above.'}</p>`}</section>`;
+    ${x.tags?`<div class="filters" style="margin-top:6px">${String(x.tags).split(',').map(t=>t.trim()).filter(Boolean).map(t=>`<span class="badge ac">${esc(t)}</span>`).join('')}</div>`:''}${x.note?`<div class="fb pre">${esc(x.note)}</div>`:''}<small class="mute">Added by ${esc(nm(x.u))}, ${fmtTs(x.at)}</small></div>`}).join(''):`<p class="mute">${q?'No papers match that filter.':'The reading list is empty. Add the first paper below.'}</p>`}</section>`;
+  if(S.me&&sciteOk())h+=`<section class="card"><h2>Search the literature (Crossref)</h2><div class="filters" style="flex-wrap:nowrap"><input id="lb-q2" placeholder="e.g. blockchain credit scoring SMEs"><button class="btn dark" data-act="lib-search" style="flex:none">${ic('search',16)}Search</button></div>${S.sr?(S.sr.length?S.sr.map((x,i)=>`<div class="prow"><span class="pi b">${ic('file')}</span><div><b>${esc(x.title)}</b><small>${esc(x.authors)}${x.year?' ('+esc(x.year)+')':''}${x.venue?'. '+esc(x.venue):''}${x.doi?'. '+esc(x.doi):''}</small></div><button class="btn sm" data-act="lib-add" data-k="${i}">Add</button></div>`).join(''):'<p class="mute">No results. Try other keywords.</p>'):''}</section>`;
+  if(S.me)h+=`<section class="card"><h2>Add a paper</h2><label for="lb-doi">DOI</label><div class="filters" style="flex-wrap:nowrap"><input id="lb-doi" placeholder="10.xxxx/xxxxx or https://doi.org/..."><button class="btn" data-act="lib-fill" style="flex:none">${ic('search',16)}Fill from DOI</button></div><div class="two">${libField('lb-t','Title','')}${libField('lb-a','Authors (separate with ;)','')}${libField('lb-y','Year','')}${libField('lb-v','Journal or conference','')}${libField('lb-u','Link (PDF or page)','','https://')}${libField('lb-g','Tags','','fintech, survey, method')}</div><label for="lb-n">Why it matters for the lab</label><textarea id="lb-n" rows="2"></textarea><div class="acts"><span class="mute note">Details come from Crossref, the free DOI registry.</span><button class="btn pri" data-act="lib-save">Save to library</button></div></section>`;
   return h}
 async function libFill(btn){const doi=normDoi(val('lb-doi'));if(!doi){toast('Enter a valid DOI, for example 10.1038/nature12373.');return}
   btn.disabled=true;try{const r=await fetch('https://api.crossref.org/works/'+doi.split('/').map(encodeURIComponent).join('/')+(MAILTO?'?'+MAILTO:''));
@@ -397,11 +504,14 @@ const STAGES=['Idea','Literature review','Data collection','Analysis','Writing',
 function pubItems(){const out=[];for(const u in S.p){const L=S.p[u].pubs||{};for(const id in L){const x=L[id];if(x&&!x.del)out.push({...x,id,u})}}return out}
 const daysTo=d=>Math.round((parse(d)-parse(TODAY))/864e5);
 function vPubs(){const ps=pubItems(),by=STAGES.map(st=>ps.filter(x=>(x.stage||'Idea')===st));
-  let h=`<div class="bar-head"><div class="filters">${STAGES.map((st,i)=>`<span class="badge${by[i].length?' ac':''}">${esc(st)} ${by[i].length}</span>`).join('')}</div>${S.me?'<button class="btn pri" data-act="pub-new">New paper</button>':''}</div>`;
+  let h=`<div class="bar-head"><span></span>${S.me?'<button class="btn pri" data-act="pub-new">New paper</button>':''}</div>`;
   if(!ps.length)return h+`<section class="card"><p class="mute">No papers tracked yet. Add each paper the lab is working on, from a first idea to accepted work, so everyone can see where it stands.</p></section>`;
-  STAGES.forEach((st,i)=>{if(!by[i].length)return;h+=`<section class="card"><h2>${esc(st)} <span class="mute" style="font-weight:400">${by[i].length}</span></h2>${by[i].sort((a,b)=>(a.deadline||'9').localeCompare(b.deadline||'9')).map(x=>{const own=x.u===S.me||T(),dl=x.deadline?daysTo(x.deadline):null;
-    return `<div class="prow"><span class="pi ${st==='Published'||st==='Accepted'?'g':'b'}">${ic('file')}</span><div><b>${esc(x.title)}</b><small>Lead: ${esc(nm(x.u))}${x.authors?', with '+esc(x.authors):''}${x.venue?'. Target: '+esc(x.venue):''}</small>${x.deadline?`<small><span class="badge ${dl<0?'bad':dl<=14?'ac':''}">${dl<0?pl(-dl,'day')+' overdue':dl===0?'Due today':pl(dl,'day')+' left'}</span> deadline ${fmtD(x.deadline)}</small>`:''}${x.link?`<small><a class="link sm" href="${safeUrl(x.link)}" target="_blank" rel="noopener">Open draft</a></small>`:''}</div>
-    <div class="filters">${own?`<select data-stage="1" data-u="${esc(x.u)}" data-id="${esc(x.id)}" aria-label="Stage" style="width:auto;padding:6px 8px;font-size:14px">${STAGES.map(s2=>`<option${s2===st?' selected':''}>${s2}</option>`).join('')}</select><button class="btn sm" data-act="pub-edit" data-u="${esc(x.u)}" data-id="${esc(x.id)}">Edit</button>`:''}</div></div>`}).join('')}</section>`});
+  const f=STAGES.includes(S.pbf)&&by[STAGES.indexOf(S.pbf)].length?S.pbf:'';
+  const list=ps.filter(x=>!f||(x.stage||'Idea')===f).sort((a,b)=>(a.deadline||'9').localeCompare(b.deadline||'9')||a.title.localeCompare(b.title));
+  h=`<div class="bar-head"><div class="filters"><button class="f" data-act="pbf" data-k="" aria-pressed="${!f}">All ${ps.length}</button>${STAGES.map((st,i)=>by[i].length?`<button class="f" data-act="pbf" data-k="${esc(st)}" aria-pressed="${f===st}">${esc(st)} ${by[i].length}</button>`:'').join('')}</div>${S.me?'<button class="btn pri" data-act="pub-new">New paper</button>':''}</div><section class="card">`;
+  h+=list.map(x=>{const own=x.u===S.me||T(),st=x.stage||'Idea',fin=st==='Published'||st==='Accepted',dl=x.deadline?daysTo(x.deadline):null,d=x.deadline?parse(x.deadline):null;
+    return `<article class="pub"><div class="dt">${d?`<b>${sh(d)}</b><span>${d.getFullYear()}</span>`:'<span>No deadline</span>'}</div><div><h2>${esc(x.title)}</h2><p>${esc(st)}${dl==null||fin?'':dl<0?`, <span class="badge bad">${pl(-dl,'day')} overdue</span>`:dl===0?', <span class="badge ac">due today</span>':', '+(dl<=14?`<span class="badge ac">${pl(dl,'day')} left</span>`:pl(dl,'day')+' left')}</p>${x.venue?`<p class="mute">Target: ${esc(x.venue)}</p>`:''}<p class="mute">Lead: ${esc(nm(x.u))}${x.authors?', with '+esc(x.authors):''}</p>${x.link?`<a class="link sm" href="${safeUrl(x.link)}" target="_blank" rel="noopener">Open draft</a>`:''}</div>
+    <div class="filters">${own?`<select data-stage="1" data-u="${esc(x.u)}" data-id="${esc(x.id)}" aria-label="Stage of ${esc(x.title)}" style="width:auto">${STAGES.map(s2=>`<option${s2===st?' selected':''}>${s2}</option>`).join('')}</select><button class="btn sm" data-act="pub-edit" data-u="${esc(x.u)}" data-id="${esc(x.id)}">Edit</button>`:''}</div></article>`}).join('')+'</section>';
   return h}
 function pubForm(x){x=x||{};const u=x.u||S.me;
   modal(x.id?'Edit paper':'New paper',`<label for="f-t">Working title</label><input id="f-t" name="title" required value="${esc(x.title||'')}"><div class="two"><div><label for="f-st">Stage</label><select id="f-st" name="stage">${STAGES.map(s2=>`<option${(x.stage||'Idea')===s2?' selected':''}>${s2}</option>`).join('')}</select></div><div><label for="f-dl">Next deadline</label><input id="f-dl" type="date" name="deadline" value="${esc(x.deadline||'')}"></div></div><label for="f-v">Target journal or conference</label><input id="f-v" name="venue" value="${esc(x.venue||'')}"><label for="f-co">Co-authors</label><input id="f-co" name="authors" value="${esc(x.authors||'')}" placeholder="Names, separated by commas"><label for="f-l">Draft link (Overleaf, Google Docs)</label><input id="f-l" name="link" value="${esc(x.link||'')}" placeholder="https://"><label for="f-n">Notes</label><textarea id="f-n" name="note" rows="3">${esc(x.note||'')}</textarea>`,
@@ -414,13 +524,17 @@ function asgForm(a){a=a||{};
 function topicForm(){modal('New discussion topic',`<label for="f-t">Title</label><input id="f-t" name="title" required><label for="f-b">Details</label><textarea id="f-b" name="body" rows="5"></textarea>`,
   async fd=>{const id=gid();await W('p/'+S.me,{topics:{[id]:{title:fd.title,body:fd.body,at:Date.now()}}},PBASE);S.next=null;S.thread='t:'+S.me+':'+id;render()},'Post')}
 function profForm(){const p=S.prof[S.me]||{},mem=!S.admin;
-  modal('My profile',`<label for="f-fn">Full name</label><input id="f-fn" name="full_name" required value="${esc(p.full_name||'')}"><p class="mute" style="font-size:13px;margin:4px 0 0">Signed in as ${esc(p.email||S.email||'')}</p>${mem?`<div class="two"><div><label for="f-sid">Student ID</label><input id="f-sid" name="sid" value="${esc(p.student_id||'')}"></div><div><label for="f-cls">Class</label><input id="f-cls" name="cls" value="${esc(p.class_name||'')}" placeholder="e.g. CO1501"></div></div>`:''}<label for="f-ph">Phone</label><input id="f-ph" name="phone" type="tel" value="${esc(S.contact?.[S.me]||'')}"><p class="mute" style="font-size:13px;margin:4px 0 0">Only you and the lab admins can see your phone number.</p>${mem?`<label for="f-role">Role in the lab</label><select id="f-role" name="role">${['Member','Team lead','Lab secretary'].map(r=>`<option${p.lab_role===r?' selected':''}>${r}</option>`).join('')}</select><label for="f-top">Research topic</label><textarea id="f-top" name="topic" rows="3">${esc(p.topic||'')}</textarea>`:''}`,
+  modal('My profile',`<label for="f-fn">Full name</label><input id="f-fn" name="full_name" required value="${esc(p.full_name||'')}"><p class="mute" style="font-size:13px;margin:4px 0 0">Signed in as ${esc(p.email||S.email||'')}</p>${mem?`<div class="two"><div><label for="f-sid">Student ID</label><input id="f-sid" name="sid" value="${esc(p.student_id||'')}"></div><div><label for="f-cls">Class</label><input id="f-cls" name="cls" value="${esc(p.class_name||'')}" placeholder="e.g. CO1501"></div></div>`:''}<label for="f-ph">Phone</label><input id="f-ph" name="phone" type="tel" value="${esc(S.contact?.[S.me]||'')}"><p class="mute" style="font-size:13px;margin:4px 0 0">Only you and the lab admins can see your phone number.</p>${mem?`<p style="margin:12px 0 0"><b>Role in the lab:</b> ${esc(p.lab_role||'Member')}</p><p class="mute" style="font-size:13px;margin:4px 0 0">Only the lab admins can change this.</p><label for="f-top">Research topic</label><textarea id="f-top" name="topic" rows="3">${esc(p.topic||'')}</textarea>`:''}`,
   async fd=>{await W('m/'+S.me,fd);toast('Profile saved.')},'Save','<button type="button" class="btn" data-act="chpw">Change password</button>')}
-const AUD={create_account:'Created account',reset_password:'New temporary password',role_change:'Changed access'};
+function memForm(u){const p=S.prof[u];if(!p||!S.admin)return;
+  modal('Edit '+(p.full_name||p.email),`<p class="mute">${esc(p.email||'')}</p><label for="f-fn">Full name</label><input id="f-fn" name="full_name" required value="${esc(p.full_name||'')}"><div class="two"><div><label for="f-sid">Student ID</label><input id="f-sid" name="sid" value="${esc(p.student_id||'')}"></div><div><label for="f-cls">Class</label><input id="f-cls" name="cls" value="${esc(p.class_name||'')}"></div></div><label for="f-ph">Phone</label><input id="f-ph" name="phone" type="tel" value="${esc(S.contact?.[u]||'')}"><label for="f-top">Research topic</label><textarea id="f-top" name="topic" rows="3">${esc(p.topic||'')}</textarea>`,
+  async fd=>{await W('m/'+u,fd);setForm();toast('Saved '+nm(u)+'.')},'Save','<button type="button" class="btn" data-act="settings">Back to settings</button>')}
+const AUD={create_account:'Created account',reset_password:'New temporary password',role_change:'Changed access',lab_role_change:'Changed lab role'};
+const LROLES=['Member','Team lead','Lab secretary'];
 function auditBlock(){const a=(S.audit||[]).slice(0,15);return `<h3>Account activity</h3><p class="mute note">Every account created, temporary password issued and access change, newest first. Only admins see this.</p>${a.length?`<div class="scroll"><table><thead><tr><th>When</th><th>By</th><th>What</th><th>Account</th><th>Detail</th></tr></thead><tbody>${a.map(x=>`<tr><td>${esc(fmtTs(ms(x.at)))}</td><td>${x.actor?esc(nm(x.actor)):'Server'}</td><td>${esc(AUD[x.action]||x.action)}</td><td>${x.target?esc(nm(x.target)):''}</td><td>${esc(x.detail||'')}</td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">Nothing recorded yet.</p>'}`}
 function setForm(){const c=S.cfg,od=openDays();
   const people=Object.values(S.prof).sort((a,b)=>(a.full_name||a.email).localeCompare(b.full_name||b.email));
-  const adminBlock=S.admin?`<h3>Members and access</h3><p class="mute">Admins post work, schedule meetings, confirm attendance, read every report and manage accounts. Inactive accounts keep their history but cannot see any lab data.</p><div class="plist">${people.map(p=>`<p><span><b>${esc(p.full_name||'(no name yet)')}</b><br><small class="mute">${esc([p.email,p.student_id,p.class_name,S.contact?.[p.id]].filter(Boolean).join(' · '))}</small></span><span class="filters"><select data-role-u="${esc(p.id)}" aria-label="Access for ${esc(p.full_name||p.email)}" style="width:auto;padding:6px 8px;font-size:14px">${[['member','Member'],['admin','Admin'],['inactive','Inactive']].map(([v,l])=>`<option value="${v}"${p.role===v?' selected':''}>${l}</option>`).join('')}</select>${p.id!==S.me?`<button type="button" class="btn sm" data-act="pw-reset" data-u="${esc(p.id)}">New password</button>`:''}</span></p>`).join('')}</div>
+  const adminBlock=S.admin?`<h3>Members and access</h3><p class="mute">Admins post work, schedule meetings, confirm attendance, read every report and manage accounts. Inactive accounts keep their history but cannot see any lab data.</p><div class="plist">${people.map(p=>`<p><span><b>${esc(p.full_name||'(no name yet)')}</b><br><small class="mute">${esc([p.email,p.student_id,p.class_name,S.contact?.[p.id]].filter(Boolean).join(', '))}</small></span><span class="filters">${p.role==='member'?`<select data-lab-u="${esc(p.id)}" aria-label="Lab role of ${esc(p.full_name||p.email)}" style="width:auto;padding:6px 8px">${LROLES.map(r=>`<option${(p.lab_role||'Member')===r?' selected':''}>${r}</option>`).join('')}</select>`:''}<select data-role-u="${esc(p.id)}" aria-label="Access for ${esc(p.full_name||p.email)}" style="width:auto;padding:6px 8px">${[['member','Member'],['admin','Admin'],['inactive','Inactive']].map(([v,l])=>`<option value="${v}"${p.role===v?' selected':''}>${l}</option>`).join('')}</select><button type="button" class="btn sm" data-act="mem-edit" data-u="${esc(p.id)}" aria-label="Edit ${esc(p.full_name||p.email)}">Edit</button>${p.id!==S.me?`<button type="button" class="btn sm" data-act="pw-reset" data-u="${esc(p.id)}">New password</button>`:''}</span></p>`).join('')}</div>
   <h3>Add an account</h3><div class="two"><div><label for="n-email">Email</label><input id="n-email" type="email" autocomplete="off"></div><div><label for="n-name">Full name</label><input id="n-name" autocomplete="off"></div><div><label for="n-sid">Student ID</label><input id="n-sid" autocomplete="off"></div><div><label for="n-cls">Class</label><input id="n-cls" autocomplete="off"></div><div><label for="n-ph">Phone</label><input id="n-ph" type="tel" autocomplete="off"></div><div><label for="n-role">Access</label><select id="n-role"><option value="member">Member</option><option value="admin">Admin</option></select></div></div><div class="acts" style="justify-content:flex-start"><button type="button" class="btn dark" data-act="acc-create">Create with temporary password</button></div><p class="mute note">You get a temporary password to pass on yourself (no email is sent). The person must choose their own password at first sign-in.</p>
   <h3>Add many members at once</h3><p class="mute">Paste one person per line: full name, student ID, class, email, phone. Copying rows from Excel or Google Sheets works; the class can be left out.</p><textarea id="bulk-in" rows="6" placeholder="Nguyễn Văn A	GCH000000	CO1501	name@gmail.com	0900000000"></textarea><div class="acts" style="justify-content:flex-start"><button type="button" class="btn" data-act="bulk-check">Check the list</button></div><div id="bulk-out"></div>${auditBlock()}`:'';
   modal('Lab settings',`<label for="f-min">Minimum lab days per week</label><input id="f-min" type="number" min="0" max="7" name="minDays" value="${minDays()}"><label>Days the lab is open</label><div class="filters">${DOW.map((d,i)=>`<label class="ck"><input type="checkbox" name="d${i}"${od.includes(i)?' checked':''}> ${d}</label>`).join('')}</div><label for="f-dir">Overall research direction</label><textarea id="f-dir" name="direction" rows="5">${esc(c.direction||'')}</textarea><label for="f-goal">Publication goals (conferences, journals, milestones)</label><textarea id="f-goal" name="goals" rows="3">${esc(c.goals||'')}</textarea>${S.admin?`<h3>Check-in network</h3><label class="ck"><input type="checkbox" id="f-co" name="campusOnly"${c.campusOnly?' checked':''}> Members can check in only on the school Wi-Fi</label><p class="mute" style="font-size:13px;margin:4px 0 0">The lab server compares the member's internet address with the school network list below. Booking days still works from anywhere, and admins can always confirm attendance.</p><label for="f-wifi">Wi-Fi name shown to members</label><input id="f-wifi" name="wifi" value="${esc(c.wifi||'')}"><label for="f-nets">School network addresses (one per line)</label><textarea id="f-nets" name="nets" rows="3" placeholder="Press the button below while connected to the school Wi-Fi">${esc((c.nets||[]).join('\n'))}</textarea><div class="acts" style="justify-content:flex-start"><button type="button" class="btn" data-act="net-add">Add the network I am on now</button></div>${missBlock(c)}`:''}${adminBlock}`,
@@ -457,9 +571,10 @@ const nextPos=(p,lid)=>Math.max(0,...mainT(p).filter(t=>(listOf(p,t)||{}).id===l
 function myOpenTasks(){const out=[];for(const p of Object.values(S.pj||{}))if(!p.archived)for(const t of p.tasks)if(!t.done&&(t.assignees||[]).includes(S.me))out.push([p,t]);
   return out.sort((a,b)=>(a[1].due_date||'9999').localeCompare(b[1].due_date||'9999'))}
 function taskRow([p,t]){const par=t.parent_id?p.tasks.find(x=>x.id===t.parent_id):null;
-  return `<div class="prow"><span class="pi ${late(t)?'r':'b'}">${ic(late(t)?'clock':'kanban')}</span><div><b class="clamp2" title="${esc(t.title)}">${esc(t.title)}</b><small class="clamp1">${esc(p.title)}${par?', part of '+esc(par.title):''}</small></div><div class="filters">${dueBadge(t)}<button class="btn sm" data-act="tk" data-p="${esc(p.id)}" data-id="${esc(t.id)}">Open</button></div></div>`}
+  const n=t.due_date?daysTo(t.due_date):null;
+  return `<button class="trow" data-act="tk" data-p="${esc(p.id)}" data-id="${esc(t.id)}"><span><b class="clamp2">${esc(t.title)}</b><small class="clamp1">${esc(par?par.title:p.title)}</small></span><span class="td${n!=null&&n<0?' late':''}">${n==null?'':n<0?pl(-n,'day')+' late':n===0?'Today':esc(sh(parse(t.due_date)))}</span></button>`}
 function vMyTasks(max){const ts=myOpenTasks();if(!ts.length)return'';
-  return `<section class="card"><div class="bar-head"><h2>My project tasks <span class="mute" style="font-weight:400">${ts.length}</span></h2><a class="link" href="#projects">All projects ${ic('arrow',16)}</a></div>${ts.slice(0,max).map(taskRow).join('')}</section>`}
+  return `<section class="card"><div class="bar-head"><h2>My project tasks <span class="mute" style="font-weight:400">${ts.length}</span></h2><a class="link" href="#projects">All projects</a></div>${ts.slice(0,max).map(taskRow).join('')}</section>`}
 
 function vProj(){
   if(S.proj){const p=S.pj[S.proj];if(p)return vProjOne(p);S.proj=null}
@@ -473,7 +588,7 @@ function vProj(){
     return `<button class="pcard" data-act="pj" data-id="${esc(p.id)}" title="${esc(p.title)}"><span class="filters">${a?`<span class="badge ac">From classroom</span>`:''}${p.archived?'<span class="badge">Archived</span>':''}${lt?`<span class="badge bad">${lt} late</span>`:''}</span><b>${esc(p.title)}</b>${p.description?`<span class="mute pdesc">${esc(p.description)}</span>`:''}<span class="mute note">${esc(pDates(p))}, ${pl(m.length,'task')}</span><span class="pct"><span class="bar"><i style="width:${pr}%"></i></span><span>${pr}%</span></span>${avs(pMembers(p))}</button>`}).join('')}</div>`}
 
 function vProjOne(p){const ed=canEditP(p),man=canManP(p),v=S.pv||'board',pr=pProg(p),a=p.assignment_id?S.a.find(x=>x.id===p.assignment_id):null;
-  let h=`<button class="link" data-act="pj-back">‹ All projects</button><section class="card"><div class="bar-head"><div><h2 style="margin:0">${esc(p.title)}</h2><p class="mute" style="margin:4px 0 0">${esc(pDates(p))}${a?`. From classroom: <button class="link sm" data-act="asg" data-id="${esc(a.id)}">${esc(a.title)}</button>`:''}${p.archived?'. Archived':''}</p></div>
+  let h=`<button class="link" data-act="pj-back">${ic('left',18)}All projects</button><section class="card"><div class="bar-head"><div><h2 style="margin:0">${esc(p.title)}</h2><p class="mute" style="margin:4px 0 0">${esc(pDates(p))}${a?`. From classroom: <button class="link sm" data-act="asg" data-id="${esc(a.id)}">${esc(a.title)}</button>`:''}${p.archived?'. Archived':''}</p></div>
     <div class="filters">${avs(pMembers(p))}<button class="btn sm" data-act="pj-mem" data-id="${esc(p.id)}">${ic('users',16)}Members ${Object.keys(p.members).length}</button>${man?`<button class="btn sm" data-act="pj-edit" data-id="${esc(p.id)}">Edit</button>`:''}</div></div>
     ${p.description?`<p class="pre">${esc(p.description)}</p>`:''}<div class="pct"><span class="bar"><i style="width:${pr}%"></i></span><span>${pr}% done</span></div></section>
     <div class="bar-head"><div class="filters" role="group" aria-label="View">${[['board','Board'],['timeline','Timeline'],['list','Task list']].map(([k,l])=>`<button class="f" data-act="pv" data-k="${k}" aria-pressed="${v===k}">${l}</button>`).join('')}</div>${ed?`<button class="btn pri" data-act="tk-new" data-p="${esc(p.id)}">${ic('plus',18)}New task</button>`:''}</div>`;
@@ -544,7 +659,7 @@ function pjForm(p,asg){const isNew=!p;p=p||{};const people=activePeople().filter
     else{await upd('projects',{title:fd.title,description:fd.description||'',start_date:fd.start_date||null,due_date:fd.due_date||null,archived:!!fd.archived},{id:p.id}).catch(e=>{fail(e);throw e});await reload();toast('Project saved.')}},
     isNew?'Create project':'Save',!isNew&&canManP(p)?`<button type="button" class="btn" data-act="pj-del" data-id="${esc(p.id)}">Delete project</button>`:'')}
 function pjMembers(pid){const p=S.pj[pid];if(!p)return;const man=canManP(p),ms=pMembers(p),others=activePeople().filter(u=>!p.members[u]);
-  modal('Project members',`<div class="plist">${ms.map(u=>`<p><span><b>${esc(nm(u))}</b> <span class="mute">${esc(memLine(u))}</span></span><span class="filters">${man?`<select data-pmrole="${esc(u)}" data-p="${esc(pid)}" aria-label="Role of ${esc(nm(u))}" style="width:auto;padding:6px 8px;font-size:14px"><option value="lead"${p.members[u]==='lead'?' selected':''}>Lead</option><option value="member"${p.members[u]!=='lead'?' selected':''}>Member</option></select><button type="button" class="btn sm" data-act="pm-del" data-p="${esc(pid)}" data-u="${esc(u)}">Remove</button>`:`<span class="badge${p.members[u]==='lead'?' ac':''}">${p.members[u]==='lead'?'Lead':'Member'}</span>`}</span></p>`).join('')}</div>
+  modal('Project members',`<div class="plist">${ms.map(u=>`<p><span><b>${esc(nm(u))}</b> <span class="mute">${esc(memLine(u))}</span></span><span class="filters">${man?`<select data-pmrole="${esc(u)}" data-p="${esc(pid)}" aria-label="Role of ${esc(nm(u))}" style="width:auto;padding:6px 8px"><option value="lead"${p.members[u]==='lead'?' selected':''}>Lead</option><option value="member"${p.members[u]!=='lead'?' selected':''}>Member</option></select><button type="button" class="btn sm" data-act="pm-del" data-p="${esc(pid)}" data-u="${esc(u)}">Remove</button>`:`<span class="badge${p.members[u]==='lead'?' ac':''}">${p.members[u]==='lead'?'Lead':'Member'}</span>`}</span></p>`).join('')}</div>
     ${man&&others.length?`<label for="pm-u">Add someone</label><div class="kadd"><select id="pm-u">${others.map(u=>`<option value="${esc(u)}">${esc(nm(u))}</option>`).join('')}</select><button type="button" class="btn sm" data-act="pm-add" data-p="${esc(pid)}">Add</button></div>`:''}
     <p class="mute note">Leads and admins manage people and lists. Every member can add, edit and move tasks. Removing someone also takes them off their tasks.</p>`,null)}
 
@@ -595,7 +710,7 @@ function lsEdit(pid,lid){const p=S.pj[pid],l=p&&p.lists.find(x=>x.id===lid);if(!
       await upd('project_lists',{title:fd.title,is_done:!!fd.is_done,position:pos},{id:lid}).catch(e=>{fail(e);throw e});await reload();toast('List saved.')},'Save',
     man&&p.lists.length>1?`<button type="button" class="btn" data-act="ls-del" data-p="${esc(pid)}" data-id="${esc(lid)}" data-n="${n}">Delete list</button>`:'')}
 
-function route(){document.querySelector('.side')?.classList.remove('open');const mb=document.getElementById('menu-btn');if(mb)mb.setAttribute('aria-expanded','false');const h=location.hash.slice(1);S.tab=TABS.some(t=>t[0]===h)?h:'overview';const nx=S.next||{};S.asg=nx.asg||null;S.thread=nx.thread||null;S.member=nx.member||null;S.proj=nx.proj||null;S.next=null;render();try{scrollTo(0,0)}catch{}}
+function route(){const h=location.hash.slice(1),was=S.tab;S.tab=ROUTES.has(h)?h:'overview';const nx=S.next||{};if(was!==S.tab)closeM();S.asg=nx.asg||null;S.thread=nx.thread||null;S.member=nx.member||null;S.proj=nx.proj||null;S.next=null;render();if(was!==S.tab&&S.ready)$('#main').focus({preventScroll:true});try{scrollTo(0,0)}catch{}}
 addEventListener('hashchange',route);
 addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#mdl').innerHTML)closeM()});
 const go=(tab,key,val)=>{S.next={[key]:val};if(location.hash==='#'+tab)route();else location.hash=tab};
@@ -629,7 +744,7 @@ document.addEventListener('click',e=>{
   case'mt-del':ask('Delete this meeting?','It will be removed from the lab calendar.',()=>D(()=>S.db.doc('mt/'+id).delete()));break;
   case'rsvp':busy(el,W('m/'+S.me,{rsvp:{[id]:v}}).then(()=>{closeM();toast(v==='yes'?'Marked as attending.':'Marked as absent.')}));break;
   case'reg':{const cur=!!S.m[S.me]?.att?.[d]?.reg;busy(el,W('m/'+S.me,{att:{[d]:{reg:!cur}}}).then(()=>toast(cur?'Booking cancelled.':'Lab day booked for '+sh(parse(d))+'.')));break}
-  case'in':busy(el,(async()=>{if(S.cfg.campusOnly&&!S.admin){const c=await campusCheck(true);if(!c.ok){render();toast(offMsg());throw 0}}
+  case'in':setDay();busy(el,(async()=>{if(S.cfg.campusOnly&&!S.admin){const c=await campusCheck(true);if(!c.ok){render();toast(offMsg());throw 0}}
     await wRoute('m/'+S.me,{att:{[TODAY]:{reg:true,in:Date.now(),mk:false}}}).catch(e=>{if(/off_campus/.test(e?.message||'')){S.campus={...(S.campus||{}),ok:false,t:Date.now()};render();toast(offMsg())}else fail(e);throw e});
     await reload();toast('Checked in at '+hm(Date.now())+'.')})());break;
   case'net-re':busy(el,campusCheck(true).then(c=>{render();toast(c.ok?'You are on the school network.':'Still not on the school Wi-Fi.')}));break;
@@ -638,12 +753,20 @@ document.addEventListener('click',e=>{
     const cur=t.value.split(/[\s,]+/).filter(Boolean);if(!cur.includes(c.ip))cur.push(c.ip);t.value=cur.join('\n');$('#f-co').checked=true;toast('Added '+c.ip+'. Press Save to apply.')}));break;
   case'unin':busy(el,W('m/'+S.me,{att:{[d]:{in:0}}}));break;
   case'mark':{const a=S.m[u]?.att?.[d]||{};busy(el,W('m/'+u,{att:{[d]:a.in>0?{in:0,mk:false}:{in:Date.now(),mk:true}}}));break}
-  case'rep':{const x={done:val('rp-d'),next:val('rp-n'),issue:val('rp-i'),pct:clamp(val('rp-p')),link:val('rp-l'),at:Date.now()};if(!x.done&&!x.next){toast('Fill in at least what you did or your plan.');break}busy(el,W('r/'+S.me,{reps:{[WK0]:x}},RBASE).then(()=>toast('Weekly report sent.')));break}
+  case'rep':{setDay();const x={done:val('rp-d'),next:val('rp-n'),issue:val('rp-i'),pct:clamp(val('rp-p')),link:val('rp-l'),at:Date.now()};if(!x.done&&!x.next){toast('Fill in at least what you did or your plan.');break}busy(el,W('r/'+S.me,{reps:{[WK0]:x}},RBASE).then(()=>toast('Weekly report sent.')));break}
   case'mem':go('progress','member',u);break;
   case'dh':busy(el,W('r/'+u,{note:{text:val('dh-'+u),at:Date.now()}},RBASE).then(()=>toast('Direction saved for '+nm(u)+'.')));break;
   case'fb':{const t=val('fb-'+u+'-'+k);busy(el,W('r/'+u,{fb:{[k]:{text:t,at:Date.now()}}},RBASE).then(()=>toast('Feedback sent.')));break}
   case'profile':profForm();break;
   case'settings':setForm();break;
+  case'mem-edit':memForm(u);break;
+  case'install':installApp();break;
+  case'later':try{localStorage.setItem('frd-later-'+k,String(Date.now()+30*864e5))}catch{}render();break;
+  case'push-on':busy(el,pushOn());break;
+  case'push-off':busy(el,pushOff().then(()=>{toast('Notifications are off on this device.');render()}));break;
+  case'push-test':busy(el,pushFn({action:'test'}).then(()=>toast('Test sent. It should arrive in a few seconds.')));break;
+  case'nt':{const n=S.notif?.find(x=>x.id===id);if(!n)break;markRead([id]);const h=String(n.url||'').replace(/^.*#/,'');if(ROUTES.has(h)&&h!=='notifications')location.hash=h;else render();break}
+  case'nt-all':markRead((S.notif||[]).filter(x=>!x.read_at).map(x=>x.id));render();break;
   case'bulk-check':{BULK=parseBulk(val('bulk-in'));const n=BULK.filter(r=>r.ok&&!r.exists).length;$('#bulk-out').innerHTML=BULK.length?bulkTable(BULK,false)+`<div class="acts" style="justify-content:flex-start"><button type="button" class="btn dark" data-act="bulk-run"${n?'':' disabled'}>Create ${n} member account${n===1?'':'s'}</button></div>`:'<p class="mute">Nothing to read. Paste one person per line.</p>';break}
   case'bulk-run':bulkRun(el);break;
   case'bulk-csv':{const url=location.origin+location.pathname;saveCsv('frd-new-accounts-'+TODAY+'.csv',[['Name','Student ID','Class','Email','Phone','Temporary password','Sign-in page'],...(S.bulkDone||[]).map(r=>[r.full_name,r.student_id,r.class_name,r.email,r.phone,r.password||('not created: '+(r.error||'')),url])]);break}
@@ -651,11 +774,12 @@ document.addEventListener('click',e=>{
   case'acc-create':accAdd(el);break;
   case'pw-reset':ask('Create a new temporary password?',nm(u)+'\'s old password stops working now. No email is sent: the new temporary password appears here for you to pass on, and they choose their own at next sign-in.',async()=>{const r=await adminFn({action:'reset_password',user_id:u});showPw(nm(u),S.prof[u]?.email||'',r.password)},'Create password');break;
   case'chpw':closeM();S.needPw='change';vSetPw(false);break;
-  case'signout':SB.auth.signOut();break;
+  case'signout':signOut(el);break;
   case'notice':{const n=S.cfg.notice||{};modal('Announcement',`<label for="f-nt">Message for all members</label><textarea id="f-nt" name="text" rows="5">${esc(n.text||'')}</textarea><p class="mute">Leave it empty and save to remove the announcement.</p>`,async fd=>{await W('cfg/main',{notice:{text:fd.text||'',at:Date.now(),by:S.me}},{});toast(fd.text?'Announcement posted.':'Announcement removed.')},'Save');break}
   case'exp-att':expAttendance();break;
   case'exp-prog':expProgress();break;
   case'exp-lib':expLibrary();break;
+  case'lib-go':{const f=$('#lb-doi');f?.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});f?.focus({preventScroll:true});break}
   case'lib-fill':libFill(el);break;
   case'lib-search':libSearch(el);break;
   case'lib-save':{const x={doi:normDoi(val('lb-doi')).toLowerCase(),title:val('lb-t'),authors:val('lb-a'),year:val('lb-y'),venue:val('lb-v'),url:val('lb-u'),tags:val('lb-g'),note:val('lb-n'),oa:!!S.fillOa};if(!x.title){toast('Add at least a title.');break}
@@ -664,6 +788,7 @@ document.addEventListener('click',e=>{
   case'lib-del':ask('Remove this paper?','It will be removed from the lab reading list.',()=>W('p/'+u,{lib:{[id]:{del:true}}}));break;
   case'lib-copy':{const x=libItems().find(y=>y.u===u&&y.id===id);if(!x)break;const t=apa(x);const show=()=>modal('APA 7 reference',`<p class="mute">Copy this text. Check the author list against the paper before you cite it.</p><textarea rows="4" readonly>${esc(t)}</textarea>`,null);
     try{navigator.clipboard.writeText(t).then(()=>toast('APA reference copied. Check the author list before citing.'),show)}catch{show()}break}
+  case'pbf':S.pbf=k;render();break;
   case'pf':S.pf=k;render();break;
   case'pj':closeM();go('projects','proj',id);break;
   case'pj-back':S.proj=null;render();break;
@@ -733,6 +858,8 @@ addEventListener('blur',()=>pdEnd(false));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&PD)pdEnd(false)},true);
 document.addEventListener('change',async e=>{const t=e.target;if(!t.dataset?.roleU)return;const u=t.dataset.roleU,prev=S.prof[u]?.role;
   try{await upd('profiles',{role:t.value},{id:u});toast(nm(u)+' is now '+(t.value==='admin'?'an admin':t.value==='member'?'a member':'inactive')+'.');reloadSoon()}catch(err){fail(err);t.value=prev}});
+document.addEventListener('change',async e=>{const t=e.target;if(!t.dataset?.labU)return;const u=t.dataset.labU,prev=S.prof[u]?.lab_role||'Member';
+  try{await upd('profiles',{lab_role:t.value},{id:u});toast(nm(u)+': lab role is now '+t.value+'.');reloadSoon()}catch(err){fail(err);t.value=prev}});
 async function adminFn(body,quiet){const{data,error}=await SB.functions.invoke('admin-users',{body});
   if(error){let m='';try{m=(await error.context?.json())?.error||''}catch{}
     if(!m)m=/Failed to send|fetch|404|not found/i.test(error.message||'')?'The admin-users function is not set up yet (README, step 5). Until then, add people in Supabase: Authentication, Users, Add user.':(error.message||'Request failed');
@@ -770,9 +897,10 @@ function reload(){if(!SB||!S.me)return Promise.resolve();
 async function fetchAll(){const since=iso(addD(new Date(),-200));const T={profiles:SB.from('profiles').select('*'),settings:SB.from('settings').select('*'),assignments:SB.from('assignments').select('*'),meetings:SB.from('meetings').select('*'),rsvps:SB.from('rsvps').select('*'),attendance:SB.from('attendance').select('*').gte('day',since),topics:SB.from('topics').select('*'),comments:SB.from('comments').select('*'),library:SB.from('library').select('*'),papers:SB.from('papers').select('*'),reports:SB.from('reports').select('*'),report_feedback:SB.from('report_feedback').select('*'),submissions:SB.from('submissions').select('*'),projects:SB.from('projects').select('*'),project_members:SB.from('project_members').select('*'),project_lists:SB.from('project_lists').select('*'),project_tasks:SB.from('project_tasks').select('*'),grades:SB.from('grades').select('*'),directions:SB.from('directions').select('*'),contacts:SB.from('contacts').select('*')};
   T.admin_audit=SB.from('admin_audit').select('*');
   T.campus_misses=SB.from('campus_misses').select('*').gte('day',iso(addD(parse(TODAY),-14)));
+  if(S.notifOk!==false){T.notifications={range:()=>SB.from('notifications').select('*').order('created_at',{ascending:false}).range(0,59)};T.notify_prefs=SB.from('notify_prefs').select('*')}
   // Admin-only extras are optional, so the app keeps working if the database is one update behind.
-  const OPT=new Set(['admin_audit','campus_misses']);
-  const k=Object.keys(T),r=await Promise.all(k.map(x=>OPT.has(x)?pageAll(T[x]).catch(()=>[]):pageAll(T[x]))),D={};k.forEach((x,i)=>{D[x]=r[i]});return D}
+  const OPT=new Set(['admin_audit','campus_misses','notifications','notify_prefs']);
+  const k=Object.keys(T),r=await Promise.all(k.map(x=>OPT.has(x)?pageAll(T[x]).catch(e=>{if(x==='notifications'&&/PGRST205|42P01/.test(e?.code||''))S.notifOk=false;return x.startsWith('notif')?null:[]}):pageAll(T[x]))),D={};k.forEach((x,i)=>{D[x]=r[i]});return D}
 // Supabase returns at most 1000 rows per request; read every page so nothing is silently cut off.
 async function pageAll(qb){const out=[];for(let a=0;a<200000;a+=1000){const r=await qb.range(a,a+999);if(r.error)throw r.error;const d=r.data||[];out.push(...d);if(d.length<1000)break}return out}
 const ms=t=>t?Date.parse(t)||0:0;
@@ -780,6 +908,8 @@ function build(D){S.prof={};S.names={};for(const p of D.profiles){S.prof[p.id]=p
   const me=S.prof[S.me]||{};S.admin=S.owner=me.role==='admin';
   const st=D.settings[0]||{};S.cfg={minDays:st.min_days??1,days:Array.isArray(st.open_days)?st.open_days:[0,1,2,3,4,5],direction:st.direction||'',goals:st.goals||'',campusOnly:!!st.campus_only,nets:Array.isArray(st.campus_nets)?st.campus_nets:[],wifi:st.campus_wifi||'Gre_Guest',notice:st.notice?{text:st.notice,at:ms(st.notice_at),by:st.notice_by}:null};
   S.misses=D.campus_misses||[];
+  if(D.notifications)S.notif=D.notifications;else if(S.notifOk===false)S.notif=null;if(D.notify_prefs&&!nkN)S.muted=new Set(D.notify_prefs[0]?.off||[]);
+  try{const n=unread();if(navigator.setAppBadge)(n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{})}catch{}
   S.audit=(D.admin_audit||[]).slice().sort((a,b)=>String(b.at).localeCompare(String(a.at)));
   S.contact={};for(const c of D.contacts||[])S.contact[c.user_id]=c.phone;
   S.m={};for(const p of D.profiles)if(p.role==='member')S.m[p.id]={role:p.lab_role,topic:p.topic,sid:p.student_id,cls:p.class_name||'',joined:ms(p.created_at),att:{},rsvp:{}};
@@ -803,11 +933,13 @@ function build(D){S.prof={};S.names={};for(const p of D.profiles){S.prof[p.id]=p
   for(const x of Object.values(S.pj)){x.lists.sort((a,b)=>a.position-b.position);x.tasks.sort((a,b)=>a.position-b.position)}
   S.mt=D.meetings.map(x=>normM({title:x.title,date:x.day,start:x.start_time,end:x.end_time,place:x.place,link:x.link,agenda:x.agenda,at:ms(x.created_at),by:x.created_by},x.id)).filter(x=>x.date)}
 function showApp(on){$('#app').hidden=!on;$('#auth').hidden=on}
-function authCard(inner){$('#auth').innerHTML=`<div class="authcard"><div class="authtop"></div><div class="authbody"><div class="logo">${ic('book',26)}<span>FRD Lab</span></div>${inner}</div></div><p class="foot" style="text-align:center;margin:0">Fintech R&amp;D Lab, University of Greenwich Vietnam, Hanoi campus.</p>`;showApp(false);setTimeout(()=>$('#auth input')?.focus(),0)}
+function authCard(inner){$('#auth').innerHTML=`<div class="authcard"><div class="authtop"><div class="logo">${$('.top .logo').innerHTML}</div></div><div class="authbody">${inner}</div></div>${isPhone()&&canInstall()?`<button type="button" class="btn" data-install>${ic('phone',20)}Add FRD Lab to your home screen</button>`:''}<p class="foot" style="text-align:center;margin:0">Fintech R&amp;D Lab, University of Greenwich Vietnam, Hanoi campus</p>`;showApp(false);setTimeout(()=>$('#auth input')?.focus(),0)}
 function vLogin(note=''){authCard(`<h1 class="at">Sign in</h1><p class="mute">Use the account your lab admin created for you.</p><form id="loginf" novalidate>${note?`<p class="amsg">${esc(note)}</p>`:''}<label for="l-e">Email</label><input id="l-e" type="email" autocomplete="username" required><label for="l-p">Password</label><input id="l-p" type="password" autocomplete="current-password" required><div class="acts" style="justify-content:space-between"><button type="button" class="link" data-auth="forgot">Forgot password?</button><button class="btn pri" type="submit">Sign in</button></div></form>`)}
 function vForgot(){authCard(`<h1 class="at">Forgot your password?</h1><p>Ask a lab admin (Dr. Nguyễn Thế Lâm Tùng or Ben) for a new temporary password. No email is involved: the admin creates it in Settings and passes it to you.</p><p class="mute">Sign in with the temporary password and you will be asked to choose your own straight away.</p><div class="acts" style="justify-content:flex-start"><button type="button" class="btn pri" data-auth="login">Back to sign in</button></div>`)}
 function vSetPw(first){authCard(`<h1 class="at">${first?'Choose your password':'Set a new password'}</h1><p class="mute">Use at least 8 characters. Only you will know it.</p><form id="setpwf" novalidate><label for="n-p">New password</label><input id="n-p" type="password" autocomplete="new-password" required><label for="n-p2">Repeat the password</label><input id="n-p2" type="password" autocomplete="new-password" required><div class="acts">${S.started?'<button type="button" class="btn" data-auth="back">Cancel</button>':''}<button class="btn pri" type="submit">Save password</button></div></form>`)}
 function vNoConfig(){authCard(`<h1 class="at">Almost there</h1><p>This copy of FRD Lab Hub is not connected to its database yet. Add the Supabase Project URL and publishable key to <code>config.js</code>, as described in README.md.</p>`)}
+function vOffline(){authCard(`<h1 class="at">You are offline</h1><p class="mute">FRD Lab needs the internet to show lab data. You are still signed in.</p><div class="acts"><button class="btn pri" data-auth="retry">Try again</button></div>`)}
+addEventListener('online',()=>{if(SB&&!S.started&&$('[data-auth=retry]'))start()});
 function vInactive(){authCard(`<h1 class="at">No access yet</h1><p class="mute">Your account exists but is not active in FRD Lab. Ask a lab admin to activate it.</p><div class="acts"><button class="btn" data-auth="signout">Sign out</button></div>`)}
 function authErr(f,err){let m=err?.message||'Something went wrong. Try again.';if(/invalid login/i.test(m))m='Email or password is not correct.';else if(/rate limit/i.test(m))m='Too many emails were sent. Try again in an hour, or ask an admin to reset your password.';else if(/Failed to fetch/i.test(m))m='No connection to the lab server. Check your internet.';else if(/should be different|pw_unchanged/i.test(m))m='Choose a password different from the temporary one.';else if(/temp_expired/.test(m))m='Your temporary password is older than 72 hours, so it no longer works. Ask a lab admin for a new one.';
   let p=f.querySelector('.amsg');if(!p){p=document.createElement('p');p.className='amsg';f.prepend(p)}p.textContent=m}
@@ -816,22 +948,33 @@ document.addEventListener('submit',async e=>{const f=e.target;if(!['loginf','set
     if(f.id==='setpwf'){const p1=$('#n-p').value,p2=$('#n-p2').value;if(p1.length<8)throw{message:'Use at least 8 characters.'};if(p1!==p2)throw{message:'The two passwords do not match.'};
       const{error}=await SB.auth.updateUser({password:p1});if(error)throw error;const{error:e2}=await SB.from('profiles').update({must_change_password:false}).eq('id',S.me).select();if(e2)throw e2;S.needPw=false;S.started=null;toast('Password saved.');await start()}}
   catch(err){authErr(f,err)}finally{b.disabled=false}});
-document.addEventListener('click',e=>{const a=e.target.closest('[data-auth]');if(!a)return;const k=a.dataset.auth;if(k==='forgot')vForgot();if(k==='login')vLogin();if(k==='signout')SB.auth.signOut();if(k==='back'){S.needPw=false;showApp(true);render()}});
-async function start(){const{data:{session}}=await SB.auth.getSession();if(!session){vLogin();return}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-auth]');if(!a)return;const k=a.dataset.auth;if(k==='forgot')vForgot();if(k==='login')vLogin();if(k==='retry')start();if(k==='signout')signOut(a);if(k==='back'){S.needPw=false;showApp(true);render()}});
+async function start(){const{data:{session}}=await SB.auth.getSession();if(!session){if(hasTok())vOffline();else vLogin();return}
   if(S.started===session.user.id&&!S.needPw)return;S.me=session.user.id;S.email=session.user.email;
   const{data:prof,error}=await SB.from('profiles').select('*').eq('id',S.me).maybeSingle();
-  if(error){vLogin('Could not load your account: '+error.message);return}
+  if(error){if(!navigator.onLine||/Failed to fetch|NetworkError|Load failed/i.test(error.message||'')){vOffline();return}vLogin('Could not load your account: '+error.message);return}
   if(!prof||prof.role==='inactive'){vInactive();return}
   if(S.needPw||prof.must_change_password){S.me=session.user.id;vSetPw(S.needPw==='invite'||prof.must_change_password);return}
   S.started=S.me;showApp(true);route();await reload();
+  pushSync();
   if(!chan){chan=SB.channel('frd-lab').on('postgres_changes',{event:'*',schema:'public'},reloadSoon).subscribe()}}
-function stop(){S.started=null;S.me=null;S.ready=false;S.prof={};S.m={};S.p={};S.r={};S.a=[];S.mt=[];S.pj={};S.proj=null;if(chan){SB.removeChannel(chan);chan=null}}
-addEventListener('focus',()=>{if(S.started)reloadSoon()});
+const hasTok=()=>{try{return Object.keys(localStorage).some(k=>/^sb-.+-auth-token$/.test(k))}catch{return false}};
+async function signOut(b){const no=()=>{b.disabled=false;toast('No connection, so you are still signed in. Try again when you are online.')};if(!navigator.onLine)return no();
+  b.disabled=true;await pushOff(true);const r=await SB.auth.signOut();if(r?.error)no()}
+function stop(){S.started=null;S.me=null;S.ready=false;S.prof={};S.m={};S.p={};S.r={};S.a=[];S.mt=[];S.pj={};S.proj=null;S.notif=null;S.notifOk=undefined;S.muted=null;if(chan){SB.removeChannel(chan);chan=null}}
+// Coming back to the app: fresh data, and on a new day a fresh copy of the app too, unless something is being typed.
+function wake(){if(!S.started||document.visibilityState==='hidden')return;
+  if(setDay()){S.week=W0;const typing=$('#dlgf')||[...document.querySelectorAll('main input,main textarea')].some(x=>(x.type==='text'||x.type==='number'||x.tagName==='TEXTAREA')&&x.value!==x.defaultValue);if(!typing&&navigator.onLine){location.reload();return}}
+  reloadSoon()}
+addEventListener('focus',wake);addEventListener('pageshow',e=>{if(e.persisted)wake()});document.addEventListener('visibilitychange',wake);
 async function boot(){if(!CFG.supabaseUrl||!CFG.supabaseKey||!window.supabase){vNoConfig();return}
   SB=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey,{auth:{flowType:'implicit',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   if(AUTH_TYPE==='invite'||AUTH_TYPE==='recovery')S.needPw=AUTH_TYPE;
-  SB.auth.onAuthStateChange((ev,session)=>{if(ev==='PASSWORD_RECOVERY'){S.needPw='recovery';setTimeout(start,0)}else if(ev==='SIGNED_OUT'){stop();vLogin()}});
-  await SB.auth.getSession();
+  SB.auth.onAuthStateChange((ev,session)=>{if(ev==='PASSWORD_RECOVERY'){S.needPw='recovery';setTimeout(start,0)}else if(ev==='SIGNED_OUT'){pushOff(true);stop();vLogin()}});
+  // Without a connection the sign-in check can take half a minute: say what is happening.
+  if(!navigator.onLine&&hasTok())vOffline();
+  const slow=setTimeout(()=>{if(!S.started&&!$('#auth').innerHTML)authCard('<p class="mute" role="status">Opening FRD Lab…</p>')},1200);
+  await SB.auth.getSession();clearTimeout(slow);
   if(/access_token|type=|error_description/.test(location.hash)){const err=new URLSearchParams(location.hash.slice(1)).get('error_description');history.replaceState(null,'',location.pathname+location.search+'#overview');if(err){vLogin(err.replace(/\+/g,' '));return}}
   S.db=dbShim;S.dl=true;start()}
 boot();

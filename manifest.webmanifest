@@ -1,0 +1,23 @@
+{
+  "id": "./",
+  "name": "FRD Lab",
+  "short_name": "FRD Lab",
+  "description": "Fintech R&D Lab, University of Greenwich Vietnam: projects, progress, meetings and publications.",
+  "lang": "en",
+  "start_url": "./#overview",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#00033d",
+  "categories": ["education", "productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Weekly report", "url": "./#progress" },
+    { "name": "Attendance", "url": "./#attendance" },
+    { "name": "Projects", "url": "./#projects" }
+  ]
+}

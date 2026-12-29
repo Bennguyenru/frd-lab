@@ -1,6 +1,16 @@
 # FRD Lab Hub design system
 
-The site uses the University of Greenwich palette on a calm, learning-app dashboard. All styles live in the `<style>` block of `index.html`; every value below is a CSS custom property there. Light and dark themes come from `light-dark()`, so a token always has both values.
+White pages, thin rules and one navy band, in the University of Greenwich palette (brand guidelines, March 2026). The university appears as text only; the mark in the header is the lab's own (`icons/icon.svg`). All styles live in the `<style>` block of `index.html`; every value below is a CSS custom property there. Light and dark themes come from `light-dark()`, so a token always has both values.
+
+## Layout
+
+| Width | Navigation |
+|---|---|
+| Up to 820px | App bar on top (logo, bell, account), five tabs at the bottom: Home, Projects, Progress, Library, More |
+| 821 to 1279px | The same five sections in the top bar |
+| 1280px and up | Every section in the top bar; the account circle opens More |
+
+The navy `.band` appears only on Home and More. Every other page opens with a plain title.
 
 ## Tokens
 
@@ -8,53 +18,53 @@ The site uses the University of Greenwich palette on a calm, learning-app dashbo
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `--brand` (`--g`) | #0058aa | #61ccf3 | Primary buttons, active navigation, links on hover, focus of attention |
-| `--brand-soft` (`--gT`) | #e1ecf7 | brand at 25% | Active nav background, pressed filters |
-| `--info` (`--b`) | #1d6a87 | #3abff0 | Informational badges, meeting chips |
-| `--success` (`--y`) | #1a6d60 | #89e9d7 | Done, present, achievements, "in lab" counts |
-| `--danger` (`--bad`) | #c62828 | #ff8a80 | Late, errors, destructive confirmation |
+| `--brand` (`--g`) | #005eb8 | #3abff0 | Primary buttons, current tab underline, links |
+| `--brand-soft` (`--gT`) | #e6eff8 | brand at 31% | Quiet highlight |
+| `--info` (`--b`) | #1d6a87 | #3abff0 | Informational badges |
+| `--success` (`--y`) | #1a6d60 | #3addc2 | Done, present |
+| `--danger` (`--bad`) | #b3261e | #ff8a80 | Late, errors, destructive confirmation |
 | `--ink` | #00033d | #eef2fb | Headings and strong text |
-| `--text` | #2e2e2e | #d9deef | Body text |
-| `--mute` | #62626b | #9ba6c9 | Secondary text (5.6:1 on the page background) |
-| `--bg`, `--card`, `--soft`, `--soft2`, `--line` | | | Page, surfaces, quiet fills and borders |
-| `--navy`, `--blue`, `--sky`, `--teal` | | | Raw Greenwich colours, used only inside gradients |
-| `--grad-brand` | | | Progress bars |
+| `--text` | #26295a | #d9deef | Body text |
+| `--mute` | #595b81 | #a5aece | Secondary text |
+| `--field` | #7d7f9c | #6a74ad | Borders of inputs and plain buttons (3:1) |
+| `--bg`, `--card`, `--soft`, `--soft2`, `--line`, `--line2` | | | Page, surfaces, quiet fills and rules |
+| `--navy`, `--blue`, `--sky`, `--turq` | | | Raw Greenwich colours: navy band, today marks, counts. Text on turquoise or sky is navy, never white |
 
-Text tokens on their soft background meet WCAG AA (4.5:1) for small text: info 5.3:1, success 5.4:1, danger 4.6:1, brand 5.9:1.
+No gradients.
 
 ### Type
 
-Inter, 15px body (`--fs-base`), line height 1.55. Scale: `--fs-xs` 12 (badges, captions), `--fs-sm` 13 (notes, meta), `--fs-md` 14 (dense UI), `--fs-base` 15, `--fs-lg` 17 (card titles); page titles use `clamp(24px, 3vw, 30px)`. Weights: 400 body, 600 labels and buttons, 700 headings and numbers.
+Public Sans, 15px body (`--fs-base`), line height 1.55, sentence case, left aligned. Scale: `--fs-xs` 12, `--fs-sm` 13, `--fs-md` 14, `--fs-base` 15, `--fs-lg` 18; page titles `clamp(28px, 3.2vw, 36px)`. Weights: 400 body, 500 to 600 labels, 700 headings and buttons. Cooper Hewitt, the university's heading face, has no Vietnamese letters, so it is not used.
 
 ### Shape and depth
 
-Radius: `--r-xs` 6 (badges), `--r-sm` 8 (buttons, inputs), `--r-md` 10 (rows, nav items), `--r-lg` 12 (cards), `--r-xl` 16 (hero, dialogs), `--r-pill` (filters, progress). Shadow: `--sh-1` resting cards on boards, `--sh-2` dragged items and the sign-in card, `--sh-3` dialogs. Spacing follows a 4px grid; cards use 20px by 22px padding and 18px gaps.
+One radius, `--r` 4px; circles (`--r-round`) only for people and the bell. Surfaces are separated by 1px rules, not shadows. `--sh-2` is for dragged cards, `--sh-3` for dialogs.
 
 ## Components
 
-| Component | Class | Variants | States | Notes |
-|---|---|---|---|---|
-| Button | `.btn` | `.pri` (one per view), `.dark`, `.sm` | hover, `:disabled` (busy), focus ring | Min height 42px (36px for `.sm`) |
-| Text link | `.link` | `.sm` | hover turns brand | For navigation inside a card |
-| Filter pill | `.f` | | `aria-pressed=true` | Groups of views or filters |
-| Badge | `.badge` | `.ok`, `.ac`, `.bad` | | Status only, never a button |
-| Card | `.card` | | | One topic per card, `h2` title, optional `.bar-head` actions |
-| Row | `.prow`, `.row` | | hover | Icon, two lines of text, one action |
-| Stat tile | `.stat` | icon colour `.g .b .y .p .r` | | Number first, label second |
-| Quick actions | `.qas` / `.qa` | `.pri` | hover | Directly under the stats, at most four |
-| Hero action | `.hbtn` (button), `.hdone` (status) | | hover | One action inside the welcome banner, e.g. Check in now / Checked in at 10:18 |
-| Text clamp | `.clamp1`, `.clamp2` | | | Long titles: board cards clamp at 3 lines, project cards at 2; full text in `title` |
-| Progress | `.bar > i` | | | Width is the percentage |
-| Dialog | `.ov > .dlg` | | Escape closes | Built by `modal()`; focus moves to the first field |
-| Toast | `#toast` | | | `role=status`, one short sentence |
-| Kanban | `.kb > .kcol > .kcards > .kc` | `.kc.hi` (high priority), `.kc.done` | drag (`.drag`, `.kghost`, `.kph`), focus | Cards are `role=button`; Enter opens |
-| Timeline | `.gwrap > .gt > .grw` | `.gb.done`, `.gb.late`, `.gb.proj` | | Sticky first column, today line `.gtoday` |
-| Navigation | `.side > .nav` | mobile `.side.open` | `aria-current=page` | Under 900px it collapses behind the Menu button |
+| Component | Class | Notes |
+|---|---|---|
+| Button | `.btn` | `.pri` (one per view), `.dark`, `.ghost`, `.sm`. Min height 42px (36px for `.sm`) |
+| Text link | `.link` | `.sm` |
+| Text tabs | `.f` | Views and filters: underlined, `aria-pressed=true` or `aria-current` on the chosen one. No pills |
+| Badge | `.badge` | `.ok`, `.ac`, `.bad`. Status only, never a button |
+| Band | `.band` | Home and More only |
+| Ruler | `.rul` | Home timeline, drawn to scale: axis, week ticks, today, milestones |
+| Strip | `.strip` | One-line prompt with one action: weekly report, add to home screen, notifications |
+| Task row | `.trow` | The whole row is a button |
+| Publication row | `.pub` | Led by its next date |
+| Link row | `.lrow` | Rows in More |
+| Notification | `.nt` | `.new` until read |
+| Progress | `.bar > i` | Width is the percentage |
+| Dialog | `.ov > .dlg` | Built by `modal()`: `role=dialog`, focus stays inside, Escape closes, focus returns. Slides up from the bottom on phones |
+| Toast | `#toast` | `role=status`, one short sentence |
+| Kanban | `.kb > .kcol > .kcards > .kc` | `.hi`, `.done`; Enter opens a card, which can also be moved with its List field |
+| Timeline | `.gwrap > .gt > .grw` | `.gb.done`, `.gb.late`, `.gb.proj`; today line `.gtoday` |
 
 ## Rules of thumb
 
 1. One primary (`.pri`) action per screen; everything else is a plain `.btn`.
 2. Use the semantic colour names in new code (`--success`, not `--y`). The short names stay as aliases.
 3. No new hex values outside `:root`. Add a token instead.
-4. Secondary text uses `.mute` (and `.note` for 13px notes), not inline `style="font-size"`.
+4. Empty states are one sentence that says what to do next, without an icon.
 5. Every interactive element needs a visible focus ring (`:focus-visible` already provides one) and a 36px or larger target.
