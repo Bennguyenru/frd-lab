@@ -3,10 +3,24 @@
   "appName": "FRD Lab",
   "webDir": "www",
   "backgroundColor": "#ffffff",
-  "ios": { "contentInset": "never", "preferredContentMode": "mobile" },
-  "android": { "allowMixedContent": false },
+  "ios": {
+    "contentInset": "never",
+    "preferredContentMode": "mobile"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "minWebViewVersion": 123
+  },
   "plugins": {
-    "SystemBars": { "insetsHandling": "native" },
-    "LocalNotifications": { "smallIcon": "ic_stat_frd", "iconColor": "#005EB8" }
+    "SystemBars": {
+      "insetsHandling": "native"
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_frd",
+      "iconColor": "#005EB8"
+    }
+  },
+  "server": {
+    "errorPath": "old.html"
   }
 }
