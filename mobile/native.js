@@ -5,6 +5,7 @@ import { App } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { SplashScreen } from '@capacitor/splash-screen';
 
 const SITE = 'https://bennguyenru.github.io/frd-lab/';
 const android = Capacitor.getPlatform() === 'android';
@@ -15,6 +16,15 @@ const paint = () => { SystemBars.setStyle({ style: band || dark.matches ? System
 dark.addEventListener('change', paint);
 paint();
 if (android) LocalNotifications.createChannel({ id: 'reminders', name: 'Reminders', description: 'Meetings, deadlines and the weekly report', importance: 4 }).catch(() => {});
+
+// The launch image stays until the sign-in page or the app shows (five seconds at most, see capacitor.config.json).
+document.addEventListener('DOMContentLoaded', () => {
+  const pages = ['auth', 'app'].map(i => document.getElementById(i));
+  const look = () => { if (pages.some(p => p && !p.hidden)) { seen.disconnect(); requestAnimationFrame(() => requestAnimationFrame(() => SplashScreen.hide().catch(() => {}))); } };
+  const seen = new MutationObserver(look);
+  pages.forEach(p => p && seen.observe(p, { attributes: true, attributeFilter: ['hidden'] }));
+  look();
+});
 
 const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 
