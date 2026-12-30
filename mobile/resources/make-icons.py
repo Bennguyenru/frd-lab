@@ -22,7 +22,8 @@ def mark(size, share, fg=WHITE, dot=TURQ, bg=(0, 0, 0, 0), pad_box=None):
     return im.resize((size, size), Image.LANCZOS)
 
 Image.open(M / 'resources/icon.png').convert('RGB').save(AS / 'AppIcon.appiconset/AppIcon-512@2x.png')
-sp = Image.new('RGB', (2732, 2732), NAVY); m = mark(420, .9); sp.paste(m, (1156, 1156), m)
+# Over 25 MB unpacked (2732 px) iOS skips the launch image and shows black, so 2000 px at most.
+sp = Image.new('RGB', (2000, 2000), NAVY); m = mark(420, .9); sp.paste(m, (790, 790), m)
 for f in (AS / 'Splash.imageset').glob('*.png'): sp.save(f, optimize=True)
 for name, s in dict(mdpi=48, hdpi=72, xhdpi=96, xxhdpi=144, xxxhdpi=192).items():
     d = RES / f'mipmap-{name}'

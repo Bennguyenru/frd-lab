@@ -3,7 +3,7 @@
   "appName": "FRD Lab",
   "webDir": "www",
   "loggingBehavior": "none",
-  "backgroundColor": "#ffffff",
+  "backgroundColor": "#00033d",
   "ios": {
     "contentInset": "never",
     "preferredContentMode": "mobile"
