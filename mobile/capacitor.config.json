@@ -2,6 +2,7 @@
   "appId": "io.github.bennguyenru.frdlab",
   "appName": "FRD Lab",
   "webDir": "www",
+  "loggingBehavior": "none",
   "backgroundColor": "#ffffff",
   "ios": {
     "contentInset": "never",
