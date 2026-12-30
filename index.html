@@ -175,7 +175,8 @@ th.tdy{color:var(--g)}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 .foot{width:100%;max-width:calc(var(--page) + 2*var(--pad));margin:0 auto;padding:18px var(--pad) 28px;font-size:var(--fs-sm);line-height:1.5;color:var(--mute)}.foot span{display:block;border-top:1px solid var(--line);padding-top:16px}
 pre,.scroll{overflow-x:auto}
-.authwrap{min-height:100vh;display:grid;place-content:center;gap:12px;padding:24px 16px;background:var(--soft)}
+.authwrap{min-height:100vh;min-height:100dvh;display:grid;place-content:center;gap:12px;padding:calc(24px + var(--safe-t)) 16px calc(24px + var(--safe-b));background:var(--soft)}
+.authwrap::before{content:'';position:fixed;z-index:2;inset:0 0 auto;height:var(--safe-t);background:var(--soft)}
 .authwrap[hidden],.app[hidden]{display:none}
 .authcard{width:min(420px,92vw);background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 .authtop{background:var(--navy);color:#fff;padding:20px 28px}.authtop .logo{color:#fff;font-size:21px}.authtop .logo .dot{fill:var(--turq)}
@@ -296,6 +297,6 @@ table{font-size:var(--fs-md)}.stack thead{display:none}.stack tr{display:grid;pa
 </div>
 </div>
 <div id="mdl"></div><div id="toast" role="status" aria-live="polite"></div>
-<script src="app.js?v=33cd742e"></script>
+<script src="app.js?v=4206732d"></script>
 </body>
 </html>
