@@ -1,0 +1,12 @@
+{
+  "appId": "io.github.bennguyenru.frdlab",
+  "appName": "FRD Lab",
+  "webDir": "www",
+  "backgroundColor": "#ffffff",
+  "ios": { "contentInset": "never", "preferredContentMode": "mobile" },
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "SystemBars": { "insetsHandling": "native" },
+    "LocalNotifications": { "smallIcon": "ic_stat_frd", "iconColor": "#005EB8" }
+  }
+}

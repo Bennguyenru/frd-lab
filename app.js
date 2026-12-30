@@ -45,6 +45,7 @@ menu:'<line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/>
 right:'<polyline points="9 6 15 12 9 18"/>',left:'<polyline points="15 6 9 12 15 18"/>',
 user:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
 gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+down:'<path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><path d="M4 21h16"/>',
 phone:'<rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 8v6M9 11h6"/>',
 share:'<path d="M12 15V3"/><polyline points="8 7 12 3 16 7"/><path d="M8 11H5v10h14V11h-3"/>',
 out:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
@@ -61,6 +62,8 @@ const openDays=()=>Array.isArray(S.cfg.days)?S.cfg.days:[0,1,2,3,4,5];
 const minDays=()=>S.cfg.minDays==null?1:Number(S.cfg.minDays);
 const admins=()=>Object.values(S.prof||{}).filter(p=>p.role==='admin').map(p=>p.id);
 const CFG=window.FRD_CONFIG||{};let SB=null;
+// NAT is set only inside the iPhone and Android apps (mobile/native.js). Links that people pass on always point to the site.
+const NAT=window.FRDNative||null,SITE=NAT?'https://bennguyenru.github.io/frd-lab/':location.origin+location.pathname;
 const kindOf=a=>KIND[a.kind]?a.kind:'bt';
 const dueTs=a=>a.due?new Date(a.due).getTime():Infinity;
 const dueShort=a=>a.due?sh(parse(a.due.slice(0,10))):'';
@@ -127,6 +130,7 @@ function busy(el,p){el.disabled=true;p.catch(()=>{}).finally(()=>{el.disabled=fa
 const csvCell=v=>{const num=typeof v==='number';v=v==null?'':String(v);if(!num&&/^[=+\-@\t\r]/.test(v))v="'"+v;return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 const toCsv=rows=>'﻿'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
 async function saveCsv(name,rows){
+  if(NAT){try{await NAT.shareFile(name,toCsv(rows))}catch(e){if(!/cancel/i.test(e?.message||''))toast('Could not create the file.')}return}
   try{const b=new Blob([toCsv(rows)],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('Downloaded '+name)}catch(e){toast('Could not create the file.')}}
 const expBtn=act=>`<button class="btn sm" data-act="${act}">Export CSV</button>`;
 function expAttendance(){const ws=S.week,days=[...Array(7)].map((_,i)=>iso(addD(ws,i)));
@@ -170,7 +174,7 @@ function render(){
 document.addEventListener('click',e=>{if(e.target.closest('[data-skip]')){$('#main').focus();scrollTo(0,0)}});
 function renderHead(){
   const prim=TABS.some(t=>t[0]===S.tab&&t[3]),sec=TABS.some(t=>t[0]===S.tab&&!t[3]);
-  document.body.toggleAttribute('data-band',S.tab==='overview'||S.tab==='more');
+  document.body.toggleAttribute('data-band',S.tab==='overview'||S.tab==='more');NAT?.bars(S.tab==='overview'||S.tab==='more');
   $('#tabs').innerHTML=TABS.map(([k,l,i,p])=>`<a href="#${k}"${p?'':' data-x2'}${S.tab===k?' aria-current="page"':''}>${ic(i,22)}<span>${l}</span></a>`).join('')+`<a href="#more" data-more${!prim?` aria-current="${sec?'true':'page'}"`:''}>${ic('menu',22)}<span>More</span></a>`;
   const nmMe=S.prof?.[S.me]?.full_name||S.prof?.[S.me]?.email||'',n=unread();
   $('#who').innerHTML=`${S.notif?`<a class="ibtn" href="#notifications" aria-label="Notifications${n?', '+n+' unread':''}">${ic('bell',24)}${n?`<i aria-hidden="true">${n>9?'9+':n}</i>`:''}</a>`:''}<a class="avi" href="#more" aria-label="${esc(nmMe||'Account')}: account and more"><span aria-hidden="true">${esc(initials(S.me))}</span></a>`;
@@ -244,9 +248,11 @@ function band(line,act){const L=lead(),me=first(S.names[S.me]);
 /* One strip at a time under the band: the weekly report first, then installing the app, then notifications. */
 const later=k=>{try{return Number(localStorage.getItem('frd-later-'+k)||0)>Date.now()}catch{return false}};
 function strips(){
+  if(NAT&&S.newApk)return `<section class="strip plain"><div><b>A new version is ready</b><span>Version ${esc(S.newApk)}. It installs over this one and you stay signed in.</span></div><a class="btn" href="${SITE}download/frd-lab.apk" target="_blank" rel="noopener">Download</a></section>`;
   const dow=(new Date().getDay()+6)%7;
   if(joined()&&!T()&&!S.r[S.me]?.reps?.[WK0]&&dow>=3)return `<section class="strip"><div><b>Weekly report ${sh(W0)} to ${sh(addD(W0,6))}</b><span>Not sent yet. Your supervisor reads it on this page.</span></div><a class="btn" href="#progress">Write the report</a></section>`;
   if(isPhone()&&canInstall()&&!later('install'))return `<section class="strip plain"><div><b>Add FRD Lab to your home screen</b><span>It opens like an app${isIOS()?', and iPhone needs this for notifications':''}.</span></div><button class="btn ghost" data-act="later" data-k="install">Not now</button><button class="btn" data-act="install">Add to home screen</button></section>`;
+  if(NAT&&S.rem===false&&!later('push'))return `<section class="strip plain"><div><b>Turn on reminders</b><span>Meetings, deadlines and the weekly report, even when the app is closed.</span></div><button class="btn ghost" data-act="later" data-k="push">Not now</button><button class="btn" data-act="rem-on">Turn on</button></section>`;
   if(S.notif&&pushCan()&&Notification.permission==='default'&&!later('push'))return `<section class="strip plain"><div><b>Turn on notifications</b><span>New work, meetings, feedback and deadlines, even when this page is closed.</span></div><button class="btn ghost" data-act="later" data-k="push">Not now</button><button class="btn" data-act="push-on">Turn on</button></section>`;
   return''}
 function vTong(){
@@ -276,28 +282,32 @@ const inApp=()=>/FBAN|FBAV|Zalo|Instagram|Line\/|Messenger|; wv\)/i.test(UA);   
 let instEv=null,installed=false;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;if(S.ready)render()});
 addEventListener('appinstalled',()=>{instEv=null;installed=true;toast('FRD Lab is on your device now. Open it from its icon.');if(S.ready)render()});
-const canInstall=()=>!standalone()&&!installed&&(!!instEv||isPhone());
+const canInstall=()=>!NAT&&!standalone()&&!installed&&(!!instEv||isPhone());
 async function installApp(){
   if(instEv&&!inApp()){const e=instEv;instEv=null;e.prompt();const r=await e.userChoice.catch(()=>null);if(r?.outcome!=='accepted'&&S.ready)render();return}
-  const url=location.origin+location.pathname;
+  const url=SITE;
   if(inApp()){modal('Open in your browser first',`<p>This page is open inside another app, which cannot add it to your home screen.</p><ol class="steps"><li>Copy the address below.</li><li>Open <b>${isIOS()?'Safari':'Chrome'}</b> and paste it.</li><li>Sign in, then press “Add to home screen” again.</li></ol><label for="in-u">Address</label><input id="in-u" readonly value="${esc(url)}">`,null,'','<button type="button" class="btn pri" data-copy="in-u">Copy address</button>');return}
   modal('Add to home screen',isIOS()?`<ol class="steps"><li>Press ${ic('share',22)} <b>Share</b> in your browser. If you do not see it, press the three dots first.</li><li>Scroll down and choose <b>Add to Home Screen</b>.</li><li>Press <b>Add</b>. FRD Lab opens from its own icon after that.</li></ol><p class="mute">The first time you open it you sign in once more, then turn on notifications under More.</p>`
     :`<ol class="steps"><li>Open the browser menu (three dots or lines).</li><li>Choose <b>Install app</b> or <b>Add to Home screen</b>.</li><li>Confirm. FRD Lab opens from its own icon after that.</li></ol>`,null)}
-document.addEventListener('click',e=>{if(e.target.closest('[data-install]'))installApp();const c=e.target.closest('[data-copy]');if(c){const t=document.getElementById(c.dataset.copy);t.select();try{navigator.clipboard.writeText(t.value).then(()=>toast('Copied.'),()=>{})}catch{}}});
-const lrow=(i,t,o)=>{const a=o.href?`href="${o.href}"`:`type="button" data-act="${o.act}"`;return `<${o.href?'a':'button'} class="lrow" ${a}>${ic(i,24)}<span>${t}${o.sub?`<small>${esc(o.sub)}</small>`:''}</span>${o.end||(o.href?ic('right',20):'<span></span>')}</${o.href?'a':'button'}>`};
+document.addEventListener('click',e=>{if(e.target.closest('[data-install]'))installApp();if(e.target.closest('[data-getapp]'))getApp();const c=e.target.closest('[data-copy]');if(c){const t=document.getElementById(c.dataset.copy);t.select();try{navigator.clipboard.writeText(t.value).then(()=>toast('Copied.'),()=>{})}catch{}}});
+const lrow=(i,t,o)=>{const a=o.href?`href="${o.href}"${o.ext?' target="_blank" rel="noopener"':''}`:`type="button" data-act="${o.act}"`;return `<${o.href?'a':'button'} class="lrow" ${a}>${ic(i,24)}<span>${t}${o.sub?`<small>${esc(o.sub)}</small>`:''}</span>${o.end||(o.href?ic('right',20):'<span></span>')}</${o.href?'a':'button'}>`};
 function vMore(){const p=S.prof[S.me]||{},n=unread();
   return `<section class="band"><div class="bandg one"><div><h1>${esc(p.full_name||p.email||'FRD Lab')}</h1><p class="sub">${esc(S.admin?'Lab admin':p.lab_role||'Member')}, Fintech R&amp;D Lab</p></div></div></section>
   <div class="moreg"><nav aria-label="Other sections">${TABS.filter(t=>!t[3]).map(([k,l,i])=>lrow(i,l,{href:'#'+k})).join('')}</nav>
-  <div>${lrow('user','Profile and password',{act:'profile'})}${S.notif?lrow('bell','Notifications',{href:'#notifications',sub:n?n+' unread':pushState()==='on'?'On for this device':'Off for this device'}):S.admin?lrow('bell','Notifications',{href:'#notifications',sub:'Not set up in the lab database yet'}):''}${canInstall()?lrow('phone','Add to home screen',{act:'install',sub:'Open FRD Lab like an app'}):''}${S.admin?lrow('gear','Lab settings and members',{act:'settings'}):''}${lrow('out','Sign out',{act:'signout'})}</div></div>`}
+  <div>${lrow('user','Profile and password',{act:'profile'})}${S.notif?lrow('bell','Notifications',{href:'#notifications',sub:n?n+' unread':pushState()==='on'?'On for this device':'Off for this device'}):S.admin?lrow('bell','Notifications',{href:'#notifications',sub:'Not set up in the lab database yet'}):''}${canInstall()?lrow('phone','Add to home screen',{act:'install',sub:'Open FRD Lab like an app'}):''}${NAT?'':lrow('down','Get the app',{act:'getapp',sub:'iPhone and Android'})}${S.admin?lrow('gear','Lab settings and members',{act:'settings'}):''}${lrow('shield','Privacy',{href:SITE+'privacy.html',ext:1})}${lrow('msg','Help and lab rules',{href:SITE+'support.html',ext:1})}${lrow('out','Sign out',{act:'signout'})}</div></div>`}
+/* The app downloads. The App Store button appears once config.js has the link. */
+function getApp(){const ios=/^https:\/\/apps\.apple\.com\//.test(CFG.iosApp||'')?CFG.iosApp:'',apk=CFG.androidApk||'';
+  modal('Get the app',`<h3>iPhone and iPad</h3>${ios?`<p>Install FRD Lab from the App Store.</p><a class="btn pri" href="${esc(ios)}" target="_blank" rel="noopener">Open in the App Store</a>`:'<p class="mute">The App Store version is on its way. Until then, open this site in Safari, press Share, then Add to Home Screen.</p>'}
+  <h3>Android</h3>${apk?`<p>Download the file, open it, and allow your browser to install apps when Android asks.</p><a class="btn${ios?'':' pri'}" href="${esc(apk)}" download>Download for Android${CFG.androidVersion?' ('+esc(CFG.androidVersion)+')':''}</a><p class="mute note">Works on Android 8 or later.</p>`:'<p class="mute">The Android file is on its way.</p>'}`,null)}
 /* Kinds must match notify() calls in supabase/notifications.sql */
 const NK=[['announce','Announcements'],['meeting','Meetings','New, changed or cancelled, and one hour before'],['work','Classroom','New work, changed deadlines, and the day before a deadline'],['feedback','Grades and feedback','Grades, report feedback and research direction'],['task','Project tasks','Tasks given to you, and the day before they are due'],['reply','Replies to my topics'],['reminder','Weekly report reminder','Saturday evening, only if you have not sent it']];
 const NKA=[['report','Reports and submissions','When a member sends one']];
 const unread=()=>(S.notif||[]).filter(x=>!x.read_at).length;
-const pushCan=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
-const pushState=()=>!pushCan()?'none':Notification.permission==='denied'?'blocked':Notification.permission==='granted'&&S.push?'on':'off';
+const pushCan=()=>!NAT&&'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+const pushState=()=>NAT?(S.rem?'on':'off'):!pushCan()?'none':Notification.permission==='denied'?'blocked':Notification.permission==='granted'&&S.push?'on':'off';
 function vNotif(){
   if(!S.notif)return `<section class="card"><p class="mute">${S.admin?'Notifications are not set up in the lab database yet. Follow “Notifications” in README.md: run one SQL file and deploy one function.':'Notifications are not available yet.'}</p></section>`;
-  const st=pushState(),N=S.notif,box=st==='on'?`<p>On for this device.</p><div class="acts" style="justify-content:flex-start"><button class="btn" data-act="push-test">Send a test</button><button class="btn" data-act="push-off">Turn off here</button></div>`
+  const st=pushState(),N=S.notif,box=NAT?`<p>${S.rem?'Reminders are on for this phone.':'Reminders are off for this phone.'} They cover meetings (one hour before), deadlines and tasks (the day before) and the weekly report.</p><p class="mute note">They are set from what the lab had planned the last time you opened the app. Grades, feedback and other news appear in the list here.</p><div class="acts" style="justify-content:flex-start">${S.rem?'<button class="btn" data-act="rem-off">Turn off</button>':'<button class="btn pri" data-act="rem-on">Turn on reminders</button>'}</div>`:st==='on'?`<p>On for this device.</p><div class="acts" style="justify-content:flex-start"><button class="btn" data-act="push-test">Send a test</button><button class="btn" data-act="push-off">Turn off here</button></div>`
     :st==='blocked'?'<p>Your browser is blocking notifications from this site. Allow them in the browser or phone settings for FRD Lab, then come back here.</p>'
     :st==='none'?(isIOS()&&!standalone()?'<p>On iPhone and iPad, add FRD Lab to your home screen first, then open it from there and turn notifications on.</p><div class="acts" style="justify-content:flex-start"><button class="btn pri" data-act="install">Add to home screen</button></div>':'<p>This browser cannot show notifications when the page is closed. New items still appear in the list here.</p>')
     :'<p>Get told about the things below even when FRD Lab is closed.</p><div class="acts" style="justify-content:flex-start"><button class="btn pri" data-act="push-on">Turn on notifications</button></div>';
@@ -330,10 +340,27 @@ async function pushSync(){try{const reg=await swReg();if(!reg||!S.notif)return;l
     const sub=await reg.pushManager.getSubscription();
     if(own===S.me&&Notification.permission==='granted'){if(sub){S.push=true;render()}await pushSave(reg,true)}else if(sub)await pushOff(true);render()}catch(e){console.warn('push',e)}}
 if('serviceWorker'in navigator)navigator.serviceWorker.addEventListener('message',e=>{const h=String(e.data?.go||'').slice(1);if(!ROUTES.has(h)||!S.started)return;if($('#dlgf'))toast('Save or close this window first, then open the bell.');else location.hash=h;reloadSoon()});
-if('serviceWorker'in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname)))addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(e=>console.warn('sw',e)));
+if(!NAT&&'serviceWorker'in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname)))addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(e=>console.warn('sw',e)));
+
+/* Reminders inside the phone apps: worked out here from what is already loaded, kept by the phone, no server involved. */
+function reminders(){const out=[],now=Date.now(),off=S.muted||new Set(),add=(at,title,body,go)=>{if(at>now+6e4)out.push({at,title:String(title).slice(0,120),body:String(body||'').slice(0,200),go})};
+  const at=(day,t)=>new Date(day+'T'+t+':00').getTime(),eve=d=>at(iso(addD(parse(d),-1)),'09:00');
+  if(!off.has('meeting'))for(const x of S.mt)if(x.start&&S.m[S.me]?.rsvp?.[x.id]!=='no')add(at(x.date,x.start)-36e5,'In one hour: '+(x.title||'Lab meeting'),[x.start,x.place].filter(Boolean).join(', '),'#meetings');
+  if(!off.has('work')&&joined())for(const a of S.a)if(kindOf(a)!=='tlieu'&&a.due&&!S.r[S.me]?.subs?.[a.id])add(dueTs(a)-864e5,'Due tomorrow: '+a.title,fmtDue(a),'#classroom');
+  if(!off.has('task'))for(const p of Object.values(S.pj||{}))if(!p.archived)for(const t of p.tasks)if(!t.done&&t.due_date&&t.assignees.includes(S.me))add(eve(t.due_date),'Task due tomorrow: '+t.title,p.title,'#projects');
+  if(!off.has('reminder')&&joined()&&!S.admin)for(let i=0;i<4;i++){const w=addD(W0,7*i);if(i||!S.r[S.me]?.reps?.[WK0])add(at(iso(addD(w,5)),'19:00'),'Weekly report','Send your report for this week before Sunday evening.','#progress')}
+  return out.sort((a,b)=>a.at-b.at).slice(0,50)}   // iPhone keeps at most 64
+let remT;function syncRem(){if(!NAT||!S.ready)return;clearTimeout(remT);remT=setTimeout(async()=>{try{const on=S.me&&S.ready?await NAT.allowed()&&remWant():false;if(S.rem!==on){S.rem=on;if(S.ready)render()}await NAT.schedule(on?reminders():[])}catch(e){console.warn('reminders',e)}},800)}
+const remWant=()=>{try{return localStorage.getItem('frd-rem')===S.me}catch{return false}};
+async function remOn(){if(!await NAT.ask()){toast('Reminders are blocked. Allow notifications for FRD Lab in the phone settings.');return}try{localStorage.setItem('frd-rem',S.me)}catch{}S.rem=true;render();syncRem();toast('Reminders are on for this phone.')}
+function remOff(){try{localStorage.removeItem('frd-rem')}catch{}S.rem=false;NAT.schedule([]);render();toast('Reminders are off.')}
+if(NAT){NAT.onOpen(h=>{const t=String(h||'').slice(1);if(ROUTES.has(t)&&S.started&&!$('#dlgf'))location.hash=t});
+  NAT.onBack(()=>{if($('#mdl').innerHTML){closeM();return true}if(S.asg||S.thread||S.member||S.proj){S.asg=S.thread=S.member=S.proj=null;render();return true}if(S.started&&S.tab!=='overview'){location.hash='overview';return true}return false});
+  NAT.update().then(v=>{if(v){S.newApk=v;if(S.ready)render()}}).catch(()=>{})}
 
 /* ---------- Classroom ---------- */
-function comments(key){const out=[];for(const u in S.p){const cm=S.p[u].cm||{};for(const id in cm){const c=cm[id];if(c&&c.th===key&&!c.del)out.push({...c,id,u})}}return out.sort((x,y)=>x.at-y.at)}
+const hid=u=>!!S.blocks?.has(u);
+function comments(key){const out=[];for(const u in S.p){if(hid(u))continue;const cm=S.p[u].cm||{};for(const id in cm){const c=cm[id];if(c&&c.th===key&&!c.del)out.push({...c,id,u})}}return out.sort((x,y)=>x.at-y.at)}
 function aStatus(a,u){const k=kindOf(a);
   if(k==='tlieu')return['Material',''];
   if(k==='tl')return comments('a:'+a.id).some(c=>c.u===u)?['Joined','ok']:[Date.now()>dueTs(a)?'Not joined':'Awaiting input',Date.now()>dueTs(a)?'bad':''];
@@ -372,20 +399,29 @@ function vGrade(a){const ms=mems();
   return `<section class="card"><h2>Submissions and grading</h2><table class="stack"><thead><tr><th>Member</th><th>Status</th><th>Submission</th><th>Grade</th><th>Feedback</th><th></th></tr></thead><tbody>${ms.map(u=>{const r=S.r[u]||{},s=r.subs?.[a.id],g=r.grades?.[a.id],[l,c]=aStatus(a,u),key=esc(a.id+'-'+u);
   return `<tr><td><b>${esc(nm(u))}</b></td><td><span class="badge ${c}">${esc(l)}</span>${s?`<br><small class="mute">${fmtTs(s.at)}</small>`:''}</td><td>${s?`${s.text?`<div class="pre clip">${esc(s.text)}</div>`:''}${s.link?`<a class="link" href="${safeUrl(s.link)}" target="_blank" rel="noopener">Open link</a>`:''}`:'<span class="mute">None yet</span>'}</td><td><input id="sc-${key}" type="number" min="0" step="0.5" value="${esc(g?.score??'')}" style="width:6em" aria-label="Grade"></td><td><input id="gf-${key}" value="${esc(g?.fb||'')}" aria-label="Feedback"></td><td><button class="btn sm" data-act="grade" data-id="${esc(a.id)}" data-u="${esc(u)}">Save</button></td></tr>`}).join('')}</tbody></table></section>`}
 function vThread(key){const cs=comments(key);
-  return `${cs.length?cs.map(c=>`<div class="cm"><div><span class="who">${esc(nm(c.u))}</span>${c.t?' <span class="badge ac">Admin</span>':''} <span class="t">${fmtTs(c.at)}</span>${(c.u===S.me||T())?` <button class="link sm" data-act="cm-del" data-u="${esc(c.u)}" data-id="${esc(c.id)}">Delete</button>`:''}</div><div class="pre">${esc(c.text)}</div></div>`).join(''):'<p class="mute">No replies yet. Start the conversation.</p>'}
+  return `${cs.length?cs.map(c=>`<div class="cm"><div><span class="who">${esc(nm(c.u))}</span>${c.t?' <span class="badge ac">Admin</span>':''} <span class="t">${fmtTs(c.at)}</span>${(c.u===S.me||T())?` <button class="link sm" data-act="cm-del" data-u="${esc(c.u)}" data-id="${esc(c.id)}">Delete</button>`:''}${flagBtn('comment',c.id,c.u,1)}</div><div class="pre">${esc(c.text)}</div></div>`).join(''):'<p class="mute">No replies yet. Start the conversation.</p>'}
   ${S.me?`<label for="cm-${esc(key)}">Your reply</label><textarea id="cm-${esc(key)}" rows="3"></textarea><div class="acts"><button class="btn pri" data-act="cm" data-k="${esc(key)}">Post reply</button></div>`:''}`}
 
 /* ---------- Discussion ---------- */
 function topics(){const out=[];
-  for(const u in S.p){const tp=S.p[u].topics||{};for(const id in tp){const t=tp[id];if(t&&!t.del)out.push({...t,key:'t:'+u+':'+id,u,id})}}
+  for(const u in S.p){if(hid(u))continue;const tp=S.p[u].topics||{};for(const id in tp){const t=tp[id];if(t&&!t.del)out.push({...t,key:'t:'+u+':'+id,u,id})}}
   for(const a of S.a)if(kindOf(a)==='tl')out.push({title:a.title,body:a.desc,at:a.at,key:'a:'+a.id,u:a.by,asg:a.id});
   return out.map(t=>{const cs=comments(t.key);return{...t,n:cs.length,last:cs.length?cs[cs.length-1].at:t.at}}).sort((x,y)=>(y.last||0)-(x.last||0))}
+// Report and block: shown on other people's posts once supabase/safety.sql has been run.
+const flagBtn=(k,id,u,sm)=>S.blocks&&u!==S.me?` <button class="${sm?'link sm':'btn sm'}" data-act="flag" data-k="${k}" data-id="${esc(id)}" data-u="${esc(u)}">Report</button>`:'';
+function flagForm(k,id,u){modal('Report this '+(k==='topic'?'topic':'reply'),`<p class="mute">The lab admins see your report and the post. ${esc(nm(u))} is not told who reported it.</p><label for="f-rs">What is wrong with it?</label><select id="f-rs" name="why"><option>Insulting or hateful</option><option>Harassment or threats</option><option>Sexual or violent content</option><option>Spam or misleading</option><option>Shares private information</option><option>Something else</option></select><label for="f-rd">Details (optional)</label><textarea id="f-rd" name="more" rows="3" maxlength="400"></textarea><label class="ck" style="margin-top:14px"><input type="checkbox" name="block"> Also block ${esc(nm(u))}, so I no longer see their posts</label>`,
+  async fd=>{await D(()=>q(SB.rpc('report_content',{p_kind:k,p_id:id,p_reason:fd.why+(fd.more?': '+fd.more:'')})));if(fd.block)await D(()=>q(SB.from('blocks').insert({blocked_id:u}).select()));await reload();toast(fd.block?'Reported and blocked.':'Reported. An admin will look at it.')},'Send report')}
+function vSafety(){const bl=[...(S.blocks||[])],rp=S.admin?(S.flags||[]).filter(x=>!x.closed_at):[];
+  return `${rp.length?`<section class="card"><h2>Reported posts</h2>${rp.map(x=>`<div class="cm"><div><span class="who">${esc(nm(x.author))}</span> <span class="t">reported ${fmtTs(ms(x.created_at))}${x.reporter?' by '+esc(nm(x.reporter)):''}</span></div><div class="pre clip">${esc(x.excerpt)}</div><p class="mute">${esc(x.reason)}</p><div class="acts" style="justify-content:flex-start"><button class="btn sm" data-act="flag-del" data-k="${esc(x.kind)}" data-id="${esc(x.id)}" data-v="${esc(x.target_id)}">Delete the post</button><button class="btn sm" data-act="flag-ok" data-id="${esc(x.id)}">Keep it</button></div></div>`).join('')}</section>`:''}${bl.length?`<section class="card"><h2>People you blocked</h2>${bl.map(u=>`<div class="prow"><span class="pi m">${ic('user')}</span><div><b>${esc(nm(u))}</b><small>You do not see their topics and replies.</small></div><button class="btn sm" data-act="unblock" data-u="${esc(u)}">Unblock</button></div>`).join('')}</section>`:''}`}
+function delForm(){modal('Delete my account',`<p>This removes your account and your profile, phone number, reports, submissions, grades, attendance, topics, replies, library entries and papers. Projects you started stay with the other people in them. <b>It cannot be undone.</b></p><p class="mute">Need a copy? Export it first from Progress and Library.</p><label for="f-dp">Your password</label><input id="f-dp" name="pw" type="password" autocomplete="current-password" required>`,
+  async(fd,f)=>{const{error}=await SB.auth.signInWithPassword({email:S.prof[S.me]?.email||S.email,password:f.querySelector('#f-dp').value});if(error){toast(/invalid/i.test(error.message)?'That password is not correct.':'Could not check your password. Try again.');throw error}
+    await pushOff(true);await D(()=>q(SB.rpc('delete_my_account')));closeM();try{localStorage.removeItem('frd-rem')}catch{}NAT?.schedule([]);await SB.auth.signOut({scope:'local'}).catch(()=>{});stop();vLogin('Your account has been deleted.')},'Delete my account')}
 function vTL(){
   if(S.thread){const t=topics().find(x=>x.key===S.thread);
-    if(t)return `<button class="link" data-act="back">${ic('left',18)}All topics</button><section class="card"><div class="bar-head"><div><h2>${esc(t.title)}</h2><p class="mute">${esc(nm(t.u))}, ${fmtTs(t.at)}${t.asg?'. Set by the lab head.':''}</p></div>${(!t.asg&&(t.u===S.me||T()))?`<button class="btn sm" data-act="tp-del" data-u="${esc(t.u)}" data-id="${esc(t.id)}">Delete topic</button>`:''}</div>${t.body?`<p class="pre">${esc(t.body)}</p>`:''}</section><section class="card">${vThread(t.key)}</section>`;
+    if(t)return `<button class="link" data-act="back">${ic('left',18)}All topics</button><section class="card"><div class="bar-head"><div><h2>${esc(t.title)}</h2><p class="mute">${esc(nm(t.u))}, ${fmtTs(t.at)}${t.asg?'. Set by the lab head.':''}</p></div>${(!t.asg&&(t.u===S.me||T()))?`<button class="btn sm" data-act="tp-del" data-u="${esc(t.u)}" data-id="${esc(t.id)}">Delete topic</button>`:''}${t.asg?'':flagBtn('topic',t.id,t.u)}</div>${t.body?`<p class="pre">${esc(t.body)}</p>`:''}</section><section class="card">${vThread(t.key)}</section>`;
     S.thread=null}
   const ts=topics();
-  return `<div class="bar-head"><span></span>${S.me?'<button class="btn pri" data-act="tp-new">New topic</button>':''}</div><section class="card">${ts.length?ts.map(t=>`<button class="row" data-act="th" data-k="${esc(t.key)}"><span class="tm">${t.asg?'Set by head':'Topic'}<b>${t.last?sh(new Date(t.last)):'-'}</b></span><span><b>${esc(t.title)}</b><small>${esc(nm(t.u))}${t.last?', last activity '+fmtTs(t.last):''}</small></span><span class="badge">${pl(t.n,'reply')}</span></button>`).join(''):'<p class="mute">No discussion topics yet.</p>'}</section>`}
+  return `<div class="bar-head"><span></span>${S.me?'<button class="btn pri" data-act="tp-new">New topic</button>':''}</div><section class="card">${ts.length?ts.map(t=>`<button class="row" data-act="th" data-k="${esc(t.key)}"><span class="tm">${t.asg?'Set by head':'Topic'}<b>${t.last?sh(new Date(t.last)):'-'}</b></span><span><b>${esc(t.title)}</b><small>${esc(nm(t.u))}${t.last?', last activity '+fmtTs(t.last):''}</small></span><span class="badge">${pl(t.n,'reply')}</span></button>`).join(''):'<p class="mute">No discussion topics yet.</p>'}</section>${vSafety()}`}
 
 /* ---------- Meetings ---------- */
 function mtRow(x){const yes=Object.values(S.m).filter(m=>m.rsvp?.[x.id]==='yes').length,my=S.m[S.me]?.rsvp?.[x.id];
@@ -525,7 +561,8 @@ function topicForm(){modal('New discussion topic',`<label for="f-t">Title</label
   async fd=>{const id=gid();await W('p/'+S.me,{topics:{[id]:{title:fd.title,body:fd.body,at:Date.now()}}},PBASE);S.next=null;S.thread='t:'+S.me+':'+id;render()},'Post')}
 function profForm(){const p=S.prof[S.me]||{},mem=!S.admin;
   modal('My profile',`<label for="f-fn">Full name</label><input id="f-fn" name="full_name" required value="${esc(p.full_name||'')}"><p class="mute" style="font-size:13px;margin:4px 0 0">Signed in as ${esc(p.email||S.email||'')}</p>${mem?`<div class="two"><div><label for="f-sid">Student ID</label><input id="f-sid" name="sid" value="${esc(p.student_id||'')}"></div><div><label for="f-cls">Class</label><input id="f-cls" name="cls" value="${esc(p.class_name||'')}" placeholder="e.g. CO1501"></div></div>`:''}<label for="f-ph">Phone</label><input id="f-ph" name="phone" type="tel" value="${esc(S.contact?.[S.me]||'')}"><p class="mute" style="font-size:13px;margin:4px 0 0">Only you and the lab admins can see your phone number.</p>${mem?`<p style="margin:12px 0 0"><b>Role in the lab:</b> ${esc(p.lab_role||'Member')}</p><p class="mute" style="font-size:13px;margin:4px 0 0">Only the lab admins can change this.</p><label for="f-top">Research topic</label><textarea id="f-top" name="topic" rows="3">${esc(p.topic||'')}</textarea>`:''}`,
-  async fd=>{await W('m/'+S.me,fd);toast('Profile saved.')},'Save','<button type="button" class="btn" data-act="chpw">Change password</button>')}
+  async fd=>{await W('m/'+S.me,fd);toast('Profile saved.')},'Save','<button type="button" class="btn" data-act="chpw">Change password</button>');
+  if(S.blocks)$('#dlgf').insertAdjacentHTML('beforeend','<p style="margin:18px 0 0;border-top:1px solid var(--line);padding-top:8px"><button type="button" class="link" style="color:var(--bad)" data-act="acc-del">Delete my account</button></p>')}
 function memForm(u){const p=S.prof[u];if(!p||!S.admin)return;
   modal('Edit '+(p.full_name||p.email),`<p class="mute">${esc(p.email||'')}</p><label for="f-fn">Full name</label><input id="f-fn" name="full_name" required value="${esc(p.full_name||'')}"><div class="two"><div><label for="f-sid">Student ID</label><input id="f-sid" name="sid" value="${esc(p.student_id||'')}"></div><div><label for="f-cls">Class</label><input id="f-cls" name="cls" value="${esc(p.class_name||'')}"></div></div><label for="f-ph">Phone</label><input id="f-ph" name="phone" type="tel" value="${esc(S.contact?.[u]||'')}"><label for="f-top">Research topic</label><textarea id="f-top" name="topic" rows="3">${esc(p.topic||'')}</textarea>`,
   async fd=>{await W('m/'+u,fd);setForm();toast('Saved '+nm(u)+'.')},'Save','<button type="button" class="btn" data-act="settings">Back to settings</button>')}
@@ -735,6 +772,14 @@ document.addEventListener('click',e=>{
   case'tp-new':topicForm();break;
   case'tp-del':ask('Delete this topic?','The topic and its replies will no longer show.',async()=>{await W('p/'+u,{topics:{[id]:{del:true}}});S.thread=null;render()});break;
   case'th':go('discussion','thread',k);break;
+  case'flag':flagForm(k,id,u);break;
+  case'flag-ok':busy(el,D(()=>q(SB.rpc('close_report',{p_id:id}))).then(reload).then(()=>toast('Report closed. The post stays.')));break;
+  case'flag-del':ask('Delete this post?','It will no longer show in the discussion.',async()=>{await D(async()=>{await del(k==='topic'?'topics':'comments',{id:v});await q(SB.rpc('close_report',{p_id:id}))});await reload();toast('Post deleted.')});break;
+  case'unblock':busy(el,D(()=>del('blocks',{user_id:S.me,blocked_id:u})).then(reload));break;
+  case'acc-del':delForm();break;
+  case'getapp':getApp();break;
+  case'rem-on':busy(el,remOn());break;
+  case'rem-off':remOff();break;
   case'mon':S.month=n==='0'?new Date(new Date().getFullYear(),new Date().getMonth(),1):new Date(S.month.getFullYear(),S.month.getMonth()+Number(n),1);render();break;
   case'wk':S.week=n==='0'?W0:addD(S.week,7*Number(n));render();break;
   case'day':mtForm(null,d);break;
@@ -769,8 +814,8 @@ document.addEventListener('click',e=>{
   case'nt-all':markRead((S.notif||[]).filter(x=>!x.read_at).map(x=>x.id));render();break;
   case'bulk-check':{BULK=parseBulk(val('bulk-in'));const n=BULK.filter(r=>r.ok&&!r.exists).length;$('#bulk-out').innerHTML=BULK.length?bulkTable(BULK,false)+`<div class="acts" style="justify-content:flex-start"><button type="button" class="btn dark" data-act="bulk-run"${n?'':' disabled'}>Create ${n} member account${n===1?'':'s'}</button></div>`:'<p class="mute">Nothing to read. Paste one person per line.</p>';break}
   case'bulk-run':bulkRun(el);break;
-  case'bulk-csv':{const url=location.origin+location.pathname;saveCsv('frd-new-accounts-'+TODAY+'.csv',[['Name','Student ID','Class','Email','Phone','Temporary password','Sign-in page'],...(S.bulkDone||[]).map(r=>[r.full_name,r.student_id,r.class_name,r.email,r.phone,r.password||('not created: '+(r.error||'')),url])]);break}
-  case'bulk-copy':{const url=location.origin+location.pathname;const t=(S.bulkDone||[]).filter(r=>r.password).map(r=>`${r.full_name}: FRD Lab Hub ${url} , email ${r.email} , temporary password ${r.password}`).join('\n');try{navigator.clipboard.writeText(t).then(()=>toast('Copied.'),()=>toast('Copy failed. Use Download CSV.'))}catch{toast('Copy failed. Use Download CSV.')}break}
+  case'bulk-csv':{const url=SITE;saveCsv('frd-new-accounts-'+TODAY+'.csv',[['Name','Student ID','Class','Email','Phone','Temporary password','Sign-in page'],...(S.bulkDone||[]).map(r=>[r.full_name,r.student_id,r.class_name,r.email,r.phone,r.password||('not created: '+(r.error||'')),url])]);break}
+  case'bulk-copy':{const url=SITE;const t=(S.bulkDone||[]).filter(r=>r.password).map(r=>`${r.full_name}: FRD Lab Hub ${url} , email ${r.email} , temporary password ${r.password}`).join('\n');try{navigator.clipboard.writeText(t).then(()=>toast('Copied.'),()=>toast('Copy failed. Use Download CSV.'))}catch{toast('Copy failed. Use Download CSV.')}break}
   case'acc-create':accAdd(el);break;
   case'pw-reset':ask('Create a new temporary password?',nm(u)+'\'s old password stops working now. No email is sent: the new temporary password appears here for you to pass on, and they choose their own at next sign-in.',async()=>{const r=await adminFn({action:'reset_password',user_id:u});showPw(nm(u),S.prof[u]?.email||'',r.password)},'Create password');break;
   case'chpw':closeM();S.needPw='change';vSetPw(false);break;
@@ -875,10 +920,10 @@ let BULK=[];
 async function bulkRun(btn){const todo=BULK.filter(r=>r.ok&&!r.exists);if(!todo.length){toast('Nothing new to create.');return}btn.disabled=true;
   for(let i=0;i<todo.length;i++){const r=todo[i];btn.textContent='Creating '+(i+1)+' of '+todo.length+'…';
     try{const d=await adminFn({action:'create',email:r.email,full_name:r.full_name,role:'member',student_id:r.student_id,class_name:r.class_name,phone:r.phone},true);r.password=d.password}catch(e){r.error=e.message}}
-  reloadSoon();const made=todo.filter(r=>r.password);const url=location.origin+location.pathname;
+  reloadSoon();const made=todo.filter(r=>r.password);const url=SITE;
   S.bulkDone=todo;
   modal('Accounts created',`<p>${made.length} of ${todo.length} accounts were created. Each person signs in at <b>${esc(url)}</b> with their email and the temporary password below, then chooses their own password. The passwords are shown only now, so copy or download them before closing.</p>${bulkTable(todo,true)}`,null,'','<button type="button" class="btn" data-act="bulk-csv">Download CSV</button><button type="button" class="btn pri" data-act="bulk-copy">Copy as text</button>')}
-function showPw(name,email,pw){const msgTxt=`FRD Lab Hub: ${location.origin+location.pathname}\nEmail: ${email}\nTemporary password: ${pw}\nYou will be asked to choose your own password when you sign in.`;
+function showPw(name,email,pw){const msgTxt=`FRD Lab Hub: ${SITE}\nEmail: ${email}\nTemporary password: ${pw}\nYou will be asked to choose your own password when you sign in.`;
   modal('Temporary password',`<p>Give these sign-in details to <b>${esc(name||email)}</b>. The password is shown only once.</p><div class="pw">${esc(pw)}</div><label for="pw-msg">Message to send</label><textarea id="pw-msg" rows="5" readonly>${esc(msgTxt)}</textarea>`,null,'','<button type="button" class="btn pri" data-act="copy-pw">Copy message</button>')}
 async function accAdd(btn){const action='create';const email=val('n-email'),full_name=val('n-name'),role=$('#n-role')?.value||'member',student_id=val('n-sid'),class_name=val('n-cls'),phone=normPhone(val('n-ph'));
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){toast('Enter a valid email address.');return}btn.disabled=true;
@@ -893,21 +938,22 @@ let rlT,rlP=null,rlQ=null,chan=null;
 function reloadSoon(){clearTimeout(rlT);rlT=setTimeout(reload,250)}
 function reload(){if(!SB||!S.me)return Promise.resolve();
   if(rlP){if(!rlQ)rlQ=rlP.then(()=>{rlQ=null;return reload()});return rlQ}
-  rlP=(async()=>{try{const D=await fetchAll();build(D);S.ready=true;render()}catch(e){fail(e)}})().finally(()=>{rlP=null});return rlP}
+  rlP=(async()=>{try{const D=await fetchAll();build(D);S.ready=true;render();syncRem()}catch(e){fail(e)}})().finally(()=>{rlP=null});return rlP}
 async function fetchAll(){const since=iso(addD(new Date(),-200));const T={profiles:SB.from('profiles').select('*'),settings:SB.from('settings').select('*'),assignments:SB.from('assignments').select('*'),meetings:SB.from('meetings').select('*'),rsvps:SB.from('rsvps').select('*'),attendance:SB.from('attendance').select('*').gte('day',since),topics:SB.from('topics').select('*'),comments:SB.from('comments').select('*'),library:SB.from('library').select('*'),papers:SB.from('papers').select('*'),reports:SB.from('reports').select('*'),report_feedback:SB.from('report_feedback').select('*'),submissions:SB.from('submissions').select('*'),projects:SB.from('projects').select('*'),project_members:SB.from('project_members').select('*'),project_lists:SB.from('project_lists').select('*'),project_tasks:SB.from('project_tasks').select('*'),grades:SB.from('grades').select('*'),directions:SB.from('directions').select('*'),contacts:SB.from('contacts').select('*')};
   T.admin_audit=SB.from('admin_audit').select('*');
   T.campus_misses=SB.from('campus_misses').select('*').gte('day',iso(addD(parse(TODAY),-14)));
   if(S.notifOk!==false){T.notifications={range:()=>SB.from('notifications').select('*').order('created_at',{ascending:false}).range(0,59)};T.notify_prefs=SB.from('notify_prefs').select('*')}
+  if(S.safeOk!==false){T.blocks=SB.from('blocks').select('*');T.content_reports=SB.from('content_reports').select('*')}
   // Admin-only extras are optional, so the app keeps working if the database is one update behind.
-  const OPT=new Set(['admin_audit','campus_misses','notifications','notify_prefs']);
-  const k=Object.keys(T),r=await Promise.all(k.map(x=>OPT.has(x)?pageAll(T[x]).catch(e=>{if(x==='notifications'&&/PGRST205|42P01/.test(e?.code||''))S.notifOk=false;return x.startsWith('notif')?null:[]}):pageAll(T[x]))),D={};k.forEach((x,i)=>{D[x]=r[i]});return D}
+  const OPT=new Set(['admin_audit','campus_misses','notifications','notify_prefs','blocks','content_reports']);
+  const k=Object.keys(T),r=await Promise.all(k.map(x=>OPT.has(x)?pageAll(T[x]).catch(e=>{if(x==='notifications'&&/PGRST205|42P01/.test(e?.code||''))S.notifOk=false;if(x==='blocks'&&/PGRST205|42P01/.test(e?.code||''))S.safeOk=false;return x.startsWith('notif')||x==='blocks'?null:[]}):pageAll(T[x]))),D={};k.forEach((x,i)=>{D[x]=r[i]});return D}
 // Supabase returns at most 1000 rows per request; read every page so nothing is silently cut off.
 async function pageAll(qb){const out=[];for(let a=0;a<200000;a+=1000){const r=await qb.range(a,a+999);if(r.error)throw r.error;const d=r.data||[];out.push(...d);if(d.length<1000)break}return out}
 const ms=t=>t?Date.parse(t)||0:0;
 function build(D){S.prof={};S.names={};for(const p of D.profiles){S.prof[p.id]=p;S.names[p.id]=p.full_name||p.email||'Member'}
   const me=S.prof[S.me]||{};S.admin=S.owner=me.role==='admin';
   const st=D.settings[0]||{};S.cfg={minDays:st.min_days??1,days:Array.isArray(st.open_days)?st.open_days:[0,1,2,3,4,5],direction:st.direction||'',goals:st.goals||'',campusOnly:!!st.campus_only,nets:Array.isArray(st.campus_nets)?st.campus_nets:[],wifi:st.campus_wifi||'Gre_Guest',notice:st.notice?{text:st.notice,at:ms(st.notice_at),by:st.notice_by}:null};
-  S.misses=D.campus_misses||[];
+  S.misses=D.campus_misses||[];if(D.blocks)S.blocks=new Set(D.blocks.map(x=>x.blocked_id));else if(S.safeOk===false)S.blocks=null;S.flags=(D.content_reports||[]).slice().sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
   if(D.notifications)S.notif=D.notifications;else if(S.notifOk===false)S.notif=null;if(D.notify_prefs&&!nkN)S.muted=new Set(D.notify_prefs[0]?.off||[]);
   try{const n=unread();if(navigator.setAppBadge)(n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{})}catch{}
   S.audit=(D.admin_audit||[]).slice().sort((a,b)=>String(b.at).localeCompare(String(a.at)));
@@ -933,8 +979,8 @@ function build(D){S.prof={};S.names={};for(const p of D.profiles){S.prof[p.id]=p
   for(const x of Object.values(S.pj)){x.lists.sort((a,b)=>a.position-b.position);x.tasks.sort((a,b)=>a.position-b.position)}
   S.mt=D.meetings.map(x=>normM({title:x.title,date:x.day,start:x.start_time,end:x.end_time,place:x.place,link:x.link,agenda:x.agenda,at:ms(x.created_at),by:x.created_by},x.id)).filter(x=>x.date)}
 function showApp(on){$('#app').hidden=!on;$('#auth').hidden=on}
-function authCard(inner){$('#auth').innerHTML=`<div class="authcard"><div class="authtop"><div class="logo">${$('.top .logo').innerHTML}</div></div><div class="authbody">${inner}</div></div>${isPhone()&&canInstall()?`<button type="button" class="btn" data-install>${ic('phone',20)}Add FRD Lab to your home screen</button>`:''}<p class="foot" style="text-align:center;margin:0">Fintech R&amp;D Lab, University of Greenwich Vietnam, Hanoi campus</p>`;showApp(false);setTimeout(()=>$('#auth input')?.focus(),0)}
-function vLogin(note=''){authCard(`<h1 class="at">Sign in</h1><p class="mute">Use the account your lab admin created for you.</p><form id="loginf" novalidate>${note?`<p class="amsg">${esc(note)}</p>`:''}<label for="l-e">Email</label><input id="l-e" type="email" autocomplete="username" required><label for="l-p">Password</label><input id="l-p" type="password" autocomplete="current-password" required><div class="acts" style="justify-content:space-between"><button type="button" class="link" data-auth="forgot">Forgot password?</button><button class="btn pri" type="submit">Sign in</button></div></form>`)}
+function authCard(inner){$('#auth').innerHTML=`<div class="authcard"><div class="authtop"><div class="logo">${$('.top .logo').innerHTML}</div></div><div class="authbody">${inner}</div></div>${isPhone()&&canInstall()?`<button type="button" class="btn" data-install>${ic('phone',20)}Add FRD Lab to your home screen</button>`:''}${NAT?'':`<button type="button" class="link" style="justify-self:center" data-getapp>${ic('down',18)}Get the app</button>`}<p class="foot" style="text-align:center;margin:0"><a class="link sm" href="${SITE}privacy.html" target="_blank" rel="noopener">Privacy</a> &nbsp; <a class="link sm" href="${SITE}support.html" target="_blank" rel="noopener">Help and lab rules</a><br>Fintech R&amp;D Lab, University of Greenwich Vietnam, Hanoi campus</p>`;showApp(false);setTimeout(()=>$('#auth input')?.focus(),0)}
+function vLogin(note=''){authCard(`<h1 class="at">Sign in</h1><p class="mute">Use the account your lab admin created for you.</p><form id="loginf" novalidate>${note?`<p class="amsg">${esc(note)}</p>`:''}<label for="l-e">Email</label><input id="l-e" type="email" autocomplete="username" required><label for="l-p">Password</label><input id="l-p" type="password" autocomplete="current-password" required><p class="mute note">By signing in you agree to the lab rules: be respectful, no abuse. Posts that break them are removed.</p><div class="acts" style="justify-content:space-between"><button type="button" class="link" data-auth="forgot">Forgot password?</button><button class="btn pri" type="submit">Sign in</button></div></form>`)}
 function vForgot(){authCard(`<h1 class="at">Forgot your password?</h1><p>Ask a lab admin (Dr. Nguyễn Thế Lâm Tùng or Ben) for a new temporary password. No email is involved: the admin creates it in Settings and passes it to you.</p><p class="mute">Sign in with the temporary password and you will be asked to choose your own straight away.</p><div class="acts" style="justify-content:flex-start"><button type="button" class="btn pri" data-auth="login">Back to sign in</button></div>`)}
 function vSetPw(first){authCard(`<h1 class="at">${first?'Choose your password':'Set a new password'}</h1><p class="mute">Use at least 8 characters. Only you will know it.</p><form id="setpwf" novalidate><label for="n-p">New password</label><input id="n-p" type="password" autocomplete="new-password" required><label for="n-p2">Repeat the password</label><input id="n-p2" type="password" autocomplete="new-password" required><div class="acts">${S.started?'<button type="button" class="btn" data-auth="back">Cancel</button>':''}<button class="btn pri" type="submit">Save password</button></div></form>`)}
 function vNoConfig(){authCard(`<h1 class="at">Almost there</h1><p>This copy of FRD Lab Hub is not connected to its database yet. Add the Supabase Project URL and publishable key to <code>config.js</code>, as described in README.md.</p>`)}
@@ -961,7 +1007,7 @@ async function start(){const{data:{session}}=await SB.auth.getSession();if(!sess
 const hasTok=()=>{try{return Object.keys(localStorage).some(k=>/^sb-.+-auth-token$/.test(k))}catch{return false}};
 async function signOut(b){const no=()=>{b.disabled=false;toast('No connection, so you are still signed in. Try again when you are online.')};if(!navigator.onLine)return no();
   b.disabled=true;await pushOff(true);const r=await SB.auth.signOut();if(r?.error)no()}
-function stop(){S.started=null;S.me=null;S.ready=false;S.prof={};S.m={};S.p={};S.r={};S.a=[];S.mt=[];S.pj={};S.proj=null;S.notif=null;S.notifOk=undefined;S.muted=null;if(chan){SB.removeChannel(chan);chan=null}}
+function stop(){S.started=null;S.me=null;S.ready=false;S.prof={};S.m={};S.p={};S.r={};S.a=[];S.mt=[];S.pj={};S.proj=null;S.notif=null;S.notifOk=undefined;S.muted=null;S.blocks=null;S.safeOk=undefined;S.flags=[];S.rem=undefined;NAT?.schedule([]);if(chan){SB.removeChannel(chan);chan=null}}
 // Coming back to the app: fresh data, and on a new day a fresh copy of the app too, unless something is being typed.
 function wake(){if(!S.started||document.visibilityState==='hidden')return;
   if(setDay()){S.week=W0;const typing=$('#dlgf')||[...document.querySelectorAll('main input,main textarea')].some(x=>(x.type==='text'||x.type==='number'||x.tagName==='TEXTAREA')&&x.value!==x.defaultValue);if(!typing&&navigator.onLine){location.reload();return}}
