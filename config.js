@@ -5,6 +5,6 @@ window.FRD_CONFIG = {
   supabaseKey: "sb_publishable_z-atGUKwHVIAJ0pz1pWwNw_590mVjof",
   contactEmail: "",   // optional: a lab email sent to Crossref/Unpaywall with DOI lookups (enables open-access links)
   iosApp: "",   // App Store link, https://apps.apple.com/...; "Get the app" shows the button once this is set
-  androidApk: "",   // "download/frd-lab.apk" once the file has been tried on a real phone
+  androidApk: "download/frd-lab.apk",
   androidVersion: "1.0.0"
 };
