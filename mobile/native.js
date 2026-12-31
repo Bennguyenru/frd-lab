@@ -1,6 +1,6 @@
 // What the iPhone and Android apps add to the web app: reminders kept by the phone, the share sheet,
 // the status bar and the back button. Bundled into www/native.js by build-web.mjs; app.js uses it as window.FRDNative.
-import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
+import { Capacitor, CapacitorHttp, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
@@ -59,4 +59,21 @@ window.FRDNative = {
     const v = String((await r.json()).android || '');
     return /^\d+\.\d+\.\d+$/.test(v) && newer(v, me.version) ? v : null;
   },
+};
+
+// iPhone only: requests to the lab server use a new connection each time instead of the web view's shared one. On a real
+// iPhone the web view kept waiting for answers that the server had sent, after the connection had been idle for a minute.
+// "disableRedirects" is what makes Capacitor open a separate URLSession; the lab server never redirects.
+if (!android) window.FRDNative.fetch = async (url, o, ms) => {
+  if (o.body != null && typeof o.body !== 'string') return fetch(url, o);
+  const stop = () => new DOMException('The request was stopped.', 'AbortError');
+  if (o.signal?.aborted) throw stop();
+  const ask = CapacitorHttp.request({
+    url, method: (o.method || 'GET').toUpperCase(), headers: Object.fromEntries(new Headers(o.headers)),
+    ...(o.body == null ? {} : { data: o.body }), responseType: 'text', disableRedirects: true, connectTimeout: ms, readTimeout: ms,
+  }).catch(() => { throw new TypeError('Load failed'); });
+  const r = await (o.signal ? Promise.race([ask, new Promise((_, no) => o.signal.addEventListener('abort', () => no(stop()), { once: true }))]) : ask);
+  const h = new Headers(); for (const [k, v] of Object.entries(r.headers || {})) if (!/^(content-encoding|content-length|set-cookie)$/i.test(k)) h.set(k, v);
+  const none = [204, 205, 304].includes(r.status), json = /application\/json/i.test(h.get('content-type') || '');   // Capacitor has already parsed JSON
+  return new Response(none ? null : json && r.data !== '' ? JSON.stringify(r.data) : r.data ?? '', { status: r.status, headers: h });
 };

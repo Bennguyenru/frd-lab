@@ -989,7 +989,7 @@ function vNoConfig(){authCard(`<h1 class="at">Almost there</h1><p>This copy of F
 function vOffline(){authCard(`<h1 class="at">You are offline</h1><p class="mute">FRD Lab needs the internet to show lab data. You are still signed in.</p><div class="acts"><button class="btn pri" data-auth="retry">Try again</button></div>`)}
 addEventListener('online',()=>{if(SB&&!S.started&&$('[data-auth=retry]'))start()});
 function vInactive(){authCard(`<h1 class="at">No access yet</h1><p class="mute">Your account exists but is not active in FRD Lab. Ask a lab admin to activate it.</p><div class="acts"><button class="btn" data-auth="signout">Sign out</button></div>`)}
-function authErr(f,err){let m=err?.message||'Something went wrong. Try again.';if(/invalid login/i.test(m))m='Email or password is not correct.';else if(/rate limit/i.test(m))m='Too many emails were sent. Try again in an hour, or ask an admin to reset your password.';else if(/Failed to fetch/i.test(m))m='No connection to the lab server. Check your internet.';else if(/should be different|pw_unchanged/i.test(m))m='Choose a password different from the temporary one.';else if(/temp_expired/.test(m))m='Your temporary password is older than 72 hours, so it no longer works. Ask a lab admin for a new one.';
+function authErr(f,err){let m=err?.message||'Something went wrong. Try again.';if(/invalid login/i.test(m))m='Email or password is not correct.';else if(/rate limit/i.test(m))m='Too many emails were sent. Try again in an hour, or ask an admin to reset your password.';else if(/Failed to fetch|NetworkError|Load failed/i.test(m))m='No connection to the lab server. Check your internet.';else if(/should be different|pw_unchanged/i.test(m))m='Choose a password different from the temporary one.';else if(/temp_expired/.test(m))m='Your temporary password is older than 72 hours, so it no longer works. Ask a lab admin for a new one.';
   let p=f.querySelector('.amsg');if(!p){p=document.createElement('p');p.className='amsg';f.prepend(p)}p.textContent=m}
 document.addEventListener('submit',async e=>{const f=e.target;if(!['loginf','setpwf'].includes(f.id))return;e.preventDefault();const b=f.querySelector('[type=submit]');b.disabled=true;
   try{if(f.id==='loginf'){const{error}=await SB.auth.signInWithPassword({email:val('l-e'),password:$('#l-p').value});if(error)throw error;await start()}
@@ -1017,10 +1017,14 @@ function wake(){if(!S.started||document.visibilityState==='hidden')return;
 addEventListener('focus',wake);addEventListener('pageshow',e=>{if(e.persisted)wake()});document.addEventListener('visibilitychange',wake);
 // No request may keep a button waiting for ever: signing out goes on after 4 seconds, everything else ends with an error.
 const netLimit=u=>/\/auth\/v1\/logout/.test(u)?4e3:/\/rpc\/(delete_my_account|report_content)/.test(u)?8e3:/\/functions\/v1\//.test(u)?12e4:2e4;
-function netFetch(url,o={}){const u=String(url?.url||url),ac=new AbortController(),old=o.signal;let t;
-  if(old){if(old.aborted)ac.abort();else old.addEventListener('abort',()=>ac.abort(),{once:true})}
-  const late=new Promise((ok,no)=>{t=setTimeout(()=>{if(u.includes('/auth/v1/logout'))ok(new Response(null,{status:204}));else no(new TypeError('Load failed'));ac.abort()},netLimit(u))});
-  return Promise.race([fetch(url,{...o,signal:ac.signal}),late]).finally(()=>clearTimeout(t))}
+// On the iPhone the request goes through the phone's own networking (mobile/native.js). An answer can also get lost when
+// a connection has been idle, so reading and signing in are tried once more after 8 seconds; changes are never sent twice.
+function netFetch(url,o={}){const u=String(url?.url||url),again=/^(GET|HEAD)$/i.test(o.method||'GET')||/\/token\?grant_type=password/.test(u);
+  const go=ms=>{const ac=new AbortController(),old=o.signal,stop=()=>ac.abort();let t;
+    if(old){if(old.aborted)stop();else old.addEventListener('abort',stop,{once:true})}
+    const late=new Promise((ok,no)=>{t=setTimeout(()=>{if(u.includes('/auth/v1/logout'))ok(new Response(null,{status:204}));else no(Object.assign(new TypeError('Load failed'),{late:true}));stop()},ms)});
+    return Promise.race([NAT?.fetch?NAT.fetch(u,{...o,signal:ac.signal},ms):fetch(url,{...o,signal:ac.signal}),late]).finally(()=>{clearTimeout(t);old?.removeEventListener('abort',stop)})};
+  return again?go(8e3).catch(e=>{if(!e?.late||o.signal?.aborted)throw e;return go(netLimit(u))}):go(netLimit(u))}
 async function boot(){if(!CFG.supabaseUrl||!CFG.supabaseKey||!window.supabase){vNoConfig();return}
   SB=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey,{auth:{flowType:'implicit',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},global:{fetch:netFetch}});
   if(AUTH_TYPE==='invite'||AUTH_TYPE==='recovery')S.needPw=AUTH_TYPE;
