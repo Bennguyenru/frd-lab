@@ -94,7 +94,7 @@ const memLine=u=>{const p=S.prof[u]||{};return [p.student_id,p.class_name].filte
 async function q(p){const r=await p;if(r.error)throw r.error;return r.data}
 async function upd(t,patch,match){const d=await q(SB.from(t).update(patch).match(match).select());if(!d||!d.length)throw{code:'42501',message:'not allowed'};return d}
 const ups=(t,row,on)=>q(SB.from(t).upsert(row,{onConflict:on}).select());
-const del=(t,match)=>q(SB.from(t).delete().match(match));
+const del=(t,match)=>q(SB.from(t).delete().match(match).select());
 function W(path,patch){const p=wRoute(path,patch||{}).then(()=>reload());p.catch(fail);return p}
 async function wRoute(path,patch){const[col,u]=path.split('/');
   if(col==='cfg'){const row={updated_at:tsNow()};if('minDays'in patch)row.min_days=patch.minDays;if('days'in patch)row.open_days=patch.days;if('direction'in patch)row.direction=patch.direction;if('goals'in patch)row.goals=patch.goals;if('campusOnly'in patch)row.campus_only=!!patch.campusOnly;if('nets'in patch)row.campus_nets=patch.nets;if('wifi'in patch)row.campus_wifi=patch.wifi;
@@ -413,9 +413,11 @@ function flagForm(k,id,u){modal('Report this '+(k==='topic'?'topic':'reply'),`<p
   async fd=>{await D(()=>q(SB.rpc('report_content',{p_kind:k,p_id:id,p_reason:fd.why+(fd.more?': '+fd.more:'')})));if(fd.block)await D(()=>q(SB.from('blocks').insert({user_id:S.me,blocked_id:u}).select()));await reload();toast(fd.block?'Reported and blocked.':'Reported. An admin will look at it.')},'Send report')}
 function vSafety(){const bl=[...(S.blocks||[])],rp=S.admin?(S.flags||[]).filter(x=>!x.closed_at):[];
   return `${rp.length?`<section class="card"><h2>Reported posts</h2>${rp.map(x=>`<div class="cm"><div><span class="who">${esc(nm(x.author))}</span> <span class="t">reported ${fmtTs(ms(x.created_at))}${x.reporter?' by '+esc(nm(x.reporter)):''}</span></div><div class="pre clip">${esc(x.excerpt)}</div><p class="mute">${esc(x.reason)}</p><div class="acts" style="justify-content:flex-start"><button class="btn sm" data-act="flag-del" data-k="${esc(x.kind)}" data-id="${esc(x.id)}" data-v="${esc(x.target_id)}">Delete the post</button><button class="btn sm" data-act="flag-ok" data-id="${esc(x.id)}">Keep it</button></div></div>`).join('')}</section>`:''}${bl.length?`<section class="card"><h2>People you blocked</h2>${bl.map(u=>`<div class="prow"><span class="pi m">${ic('user')}</span><div><b>${esc(nm(u))}</b><small>You do not see their topics and replies.</small></div><button class="btn sm" data-act="unblock" data-u="${esc(u)}">Unblock</button></div>`).join('')}</section>`:''}`}
+// The answer can get lost after the account is gone, so ask the server whether it still exists.
+const accGone=async()=>{const{error}=await SB.auth.getUser().catch(error=>({error}));return !!error&&(error.status===403||error.code==='user_not_found')};
 function delForm(){modal('Delete my account',`<p>This removes your account and your profile, phone number, reports, submissions, grades, attendance, topics, replies, library entries and papers. Projects you started stay with the other people in them. <b>It cannot be undone.</b></p><p class="mute">Need a copy? Export it first from Progress and Library.</p><label for="f-dp">Your password</label><input id="f-dp" name="pw" type="password" autocomplete="current-password" required>`,
   async(fd,f)=>{const{error}=await SB.auth.signInWithPassword({email:S.prof[S.me]?.email||S.email,password:f.querySelector('#f-dp').value});if(error){toast(/invalid/i.test(error.message)?'That password is not correct.':'Could not check your password. Try again.');throw error}
-    await pushOff(true);await D(()=>q(SB.rpc('delete_my_account')));closeM();try{localStorage.removeItem('frd-rem')}catch{}NAT?.schedule([]);await SB.auth.signOut({scope:'local'}).catch(()=>{});stop();vLogin('Your account has been deleted.')},'Delete my account')}
+    await pushOff(true);await D(()=>q(SB.rpc('delete_my_account')).catch(async e=>{if(!await accGone())throw e}));closeM();try{localStorage.removeItem('frd-rem')}catch{}NAT?.schedule([]);await SB.auth.signOut({scope:'local'}).catch(()=>{});stop();vLogin('Your account has been deleted.')},'Delete my account')}
 function vTL(){
   if(S.thread){const t=topics().find(x=>x.key===S.thread);
     if(t)return `<button class="link" data-act="back">${ic('left',18)}All topics</button><section class="card"><div class="bar-head"><div><h2>${esc(t.title)}</h2><p class="mute">${esc(nm(t.u))}, ${fmtTs(t.at)}${t.asg?'. Set by the lab head.':''}</p></div>${(!t.asg&&(t.u===S.me||T()))?`<button class="btn sm" data-act="tp-del" data-u="${esc(t.u)}" data-id="${esc(t.id)}">Delete topic</button>`:''}${t.asg?'':flagBtn('topic',t.id,t.u)}</div>${t.body?`<p class="pre">${esc(t.body)}</p>`:''}</section><section class="card">${vThread(t.key)}</section>`;
@@ -1013,8 +1015,14 @@ function wake(){if(!S.started||document.visibilityState==='hidden')return;
   if(setDay()){S.week=W0;const typing=$('#dlgf')||[...document.querySelectorAll('main input,main textarea')].some(x=>(x.type==='text'||x.type==='number'||x.tagName==='TEXTAREA')&&x.value!==x.defaultValue);if(!typing&&navigator.onLine){location.reload();return}}
   reloadSoon()}
 addEventListener('focus',wake);addEventListener('pageshow',e=>{if(e.persisted)wake()});document.addEventListener('visibilitychange',wake);
+// No request may keep a button waiting for ever: signing out goes on after 4 seconds, everything else ends with an error.
+const netLimit=u=>/\/auth\/v1\/logout/.test(u)?4e3:/\/rpc\/(delete_my_account|report_content)/.test(u)?8e3:/\/functions\/v1\//.test(u)?12e4:2e4;
+function netFetch(url,o={}){const u=String(url?.url||url),ac=new AbortController(),old=o.signal;let t;
+  if(old){if(old.aborted)ac.abort();else old.addEventListener('abort',()=>ac.abort(),{once:true})}
+  const late=new Promise((ok,no)=>{t=setTimeout(()=>{if(u.includes('/auth/v1/logout'))ok(new Response(null,{status:204}));else no(new TypeError('Load failed'));ac.abort()},netLimit(u))});
+  return Promise.race([fetch(url,{...o,signal:ac.signal}),late]).finally(()=>clearTimeout(t))}
 async function boot(){if(!CFG.supabaseUrl||!CFG.supabaseKey||!window.supabase){vNoConfig();return}
-  SB=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey,{auth:{flowType:'implicit',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+  SB=window.supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey,{auth:{flowType:'implicit',persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},global:{fetch:netFetch}});
   if(AUTH_TYPE==='invite'||AUTH_TYPE==='recovery')S.needPw=AUTH_TYPE;
   SB.auth.onAuthStateChange((ev,session)=>{if(ev==='PASSWORD_RECOVERY'){S.needPw='recovery';setTimeout(start,0)}else if(ev==='SIGNED_OUT'){pushOff(true);stop();vLogin()}});
   // Without a connection the sign-in check can take half a minute: say what is happening.

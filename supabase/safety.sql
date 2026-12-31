@@ -44,8 +44,11 @@ create policy blocks_read on public.blocks for select to authenticated using (us
 create policy blocks_insert on public.blocks for insert to authenticated with check (user_id = auth.uid() and public.is_active());
 create policy blocks_delete on public.blocks for delete to authenticated using (user_id = auth.uid());
 
+-- These three answer "true": the iPhone web view was seen waiting forever for an answer without content.
+drop function if exists public.report_content(text, text, text), public.close_report(uuid), public.delete_my_account();
+
 -- The author and the excerpt are read from the post itself, so a report cannot misquote anyone.
-create or replace function public.report_content(p_kind text, p_id text, p_reason text) returns void
+create or replace function public.report_content(p_kind text, p_id text, p_reason text) returns boolean
 language plpgsql security definer set search_path = public as $$
 declare a uuid; x text;
 begin
@@ -62,13 +65,15 @@ begin
       perform public.notify_people(public.lab_people('admin'), 'report', 'A post was reported', left(x, 120), '#discussion', null);
     exception when others then raise warning 'report notice: %', sqlerrm; end;
   end if;
+  return true;
 end $$;
 
-create or replace function public.close_report(p_id uuid) returns void
+create or replace function public.close_report(p_id uuid) returns boolean
 language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_admin() then raise exception 'not allowed' using errcode = '42501'; end if;
   update public.content_reports set closed_at = now(), closed_by = auth.uid() where id = p_id and closed_at is null;
+  return true;
 end $$;
 
 -- Whole words only, Vietnamese and English. Admins handle the rest through reports.
@@ -101,7 +106,7 @@ create trigger zz_clear_gone_author before update on public.project_tasks for ea
 
 -- The site asks for the password again before calling this. Every table that holds personal work
 -- refers to the profile with "on delete cascade", so removing the account removes the work too.
-create or replace function public.delete_my_account() returns void
+create or replace function public.delete_my_account() returns boolean
 language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid();
 begin
@@ -114,6 +119,7 @@ begin
   -- From here on this counts as a server action, so the "who did this" triggers do not get in the way.
   perform set_config('request.jwt.claims', '', true), set_config('request.jwt.claim.sub', '', true);
   delete from auth.users where id = me;
+  return true;
 end $$;
 
 revoke execute on function public.report_content(text, text, text), public.close_report(uuid), public.delete_my_account() from public, anon;
