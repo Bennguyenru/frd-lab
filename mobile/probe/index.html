@@ -1,0 +1,13 @@
+<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font:13px/1.5 ui-monospace,monospace;padding:70px 14px;background:#fff;color:#000"><pre id="o" style="white-space:pre-wrap"></pre>
+<script>
+const o=document.getElementById('o'),say=s=>{o.textContent+=s+'\n'};
+const cap=(p,ms=8000)=>{const t=performance.now();return Promise.race([p.then(v=>['ok '+(v===undefined?'':JSON.stringify(v)).slice(0,30),t]),new Promise(r=>setTimeout(()=>r(['HANGS',t]),ms))]).catch(e=>['error '+e.message,t]).then(([m,t])=>m+' '+Math.round(performance.now()-t)+'ms')};
+const H={'content-type':'application/json','x-probe':'1'};
+(async()=>{say(location.origin+' '+navigator.userAgent.slice(13,60));
+for(const base of ['http://localhost:9204','https://httpbin.org/status/204'])for(const m of ['POST','DELETE']){
+  let r;say(base.slice(0,24)+' '+m);
+  say('  fetch: '+await cap(fetch(base+(base.includes('9204')?'/x':''),{method:m,headers:H,body:m==='POST'?'{}':undefined}).then(x=>{r=x;return x.status})));
+  if(r)say('  text(): '+await cap(r.text()));
+  say('  XHR: '+await cap(new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open(m,base+(base.includes('9204')?'/x':''));for(const k in H)x.setRequestHeader(k,H[k]);x.onload=()=>ok(x.status);x.onerror=()=>no(new Error('xhr'));x.send(m==='POST'?'{}':null)})));
+}say('END')})();
+</script>
